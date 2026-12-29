@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dicionário de dados — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  main { max-width: 900px; padding-top: 40px; }
+  .list { display: grid; gap: 0; margin-top: 12px; }
+  .row { display: grid; grid-template-columns: 240px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .row dt { font-weight: 650; }
+  .row dt code { font-size: .86rem; background: var(--surface-2); padding: 2px 7px; border-radius: 6px; }
+  .row dd { margin: 0; color: var(--ink-2); }
+  .ours { margin-left: 6px; }
+  .search { margin: 18px 0 6px; max-width: 420px; }
+  @media (max-width: 700px) { .row { grid-template-columns: 1fr; gap: 4px; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Linguagem simples</div>
+  <h1>Dicionário de dados do CAR</h1>
+  <p class="lead">O que significa cada campo e cada situação da análise. Os itens marcados “CAR Aberto” são calculados por nós e não são informação oficial.</p>
+</div></header>
+<main class="wrap">
+  <div class="search"><span id="sicon"></span><input class="input" id="f" placeholder="Filtrar termos" aria-label="Filtrar termos"></div>
+  <h2 style="margin-top:28px">Situações da análise</h2>
+  <dl class="list" id="cond"></dl>
+  <h2 style="margin-top:36px">Campos</h2>
+  <dl class="list" id="campos"></dl>
+</main>
+<script type="module">
+import { chrome, api, esc, SEARCH_ICON } from './assets/app.js?v=20261218j';
+chrome();
+document.getElementById('sicon').outerHTML = SEARCH_ICON;
+const d = await api('dicionario');
+const fill = (id, o, code) => document.getElementById(id).innerHTML = Object.entries(o).map(([k, v]) => {
+  const ours = v.startsWith('CAR Aberto:');
+  return `<div class="row" data-t="${esc((k + ' ' + v).toLowerCase())}"><dt>${code ? `<code>${esc(k)}</code>` : esc(k)}${ours ? '<span class="tag ours">CAR Aberto</span>' : ''}</dt>
+    <dd>${esc(ours ? v.replace('CAR Aberto: ', '') : v)}</dd></div>`; }).join('');
+fill('cond', d.condicoes, false); fill('campos', d.campos, true);
+document.getElementById('f').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll('.row').forEach(r => r.style.display = r.dataset.t.includes(q) ? '' : 'none');
+};
+</script>
+</body>
+</html>

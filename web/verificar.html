@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar comprovante — CAR Aberto</title>
+<meta name="description" content="Confira o que um relatório do CAR Aberto dizia quando foi emitido, pelo código impresso nele.">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  main { max-width: 820px; padding-top: 36px; padding-bottom: 60px; }
+  form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 28px; }
+  form .input { flex: 1 1 260px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+  dl { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 10px 18px; margin: 0; }
+  dt { color: var(--ink-2); font-size: .9rem; } dd { margin: 0; }
+  .card { padding: 22px 24px; }
+  .ok-int { color: var(--st-ok); font-weight: 650; } .bad-int { color: var(--st-bad); font-weight: 650; }
+  code.h { font-size: .78rem; word-break: break-all; }
+  @media (max-width: 560px) { dl { grid-template-columns: 1fr; gap: 2px 0; } dd { margin-bottom: 10px; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Auditoria</div>
+  <h1>Verificar comprovante</h1>
+  <p class="lead">Todo relatório em PDF do CAR Aberto traz um código. Com ele você confere o que o relatório dizia no dia
+    em que foi emitido, mesmo que o cadastro tenha mudado depois.</p>
+</div></header>
+<main class="wrap">
+  <form id="f"><input class="input" id="c" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="Código do comprovante"
+    autocomplete="off" spellcheck="false"><button class="btn btn-primary">Verificar</button></form>
+  <div id="out" aria-live="polite"></div>
+</main>
+<script type="module">
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261218j';
+chrome();
+const out = document.getElementById('out'), inp = document.getElementById('c');
+const CAMADA = { terra_indigena: 'Terra Indígena', quilombola: 'Território quilombola',
+  unidade_conservacao: 'Unidade de conservação', floresta_publica_b: 'Floresta pública tipo B' };
+const dt = s => s ? new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
+async function ver(codigo) {
+  codigo = codigo.trim().toUpperCase();
+  if (!codigo) return;
+  history.replaceState(null, '', '?c=' + encodeURIComponent(codigo));
+  out.innerHTML = '<p class="muted">Consultando…</p>';
+  const r = await fetch('comprovante/' + encodeURIComponent(codigo));
+  if (!r.ok) {
+    out.innerHTML = `<div class="card"><p style="margin:0">${r.status === 404 ? 'Nenhum relatório foi emitido com este código.'
+      : 'Código inválido: são 16 letras e números, em quatro grupos.'}</p></div>`;
+    return;
+  }
+  const { fatos: f, sha256, integro } = await r.json();
+  const areas = (f.areas_restritas || []).map(a => `${CAMADA[a.camada] || a.camada} ${esc(a.nome)}: ${fmt(a.ha, 1)} ha`).join('<br>');
+  out.innerHTML = `<div class="card">
+    <p style="margin-top:0">${integro ? '<span class="ok-int">Comprovante autêntico.</span> Os dados abaixo são os que o relatório trazia.'
+      : '<span class="bad-int">Os dados guardados não batem com o hash da emissão.</span> Não confie neste comprovante.'}</p>
+    <dl>
+      <dt>Emitido em</dt><dd>${dt(f.emitido_em)} (Brasília)</dd>
+      <dt>Imóvel</dt><dd><a href="mapa.html?imovel=${encodeURIComponent(f.cod_imovel)}">${esc(f.cod_imovel)}</a><br>${esc(f.municipio)}/${esc(f.uf)}</dd>
+      <dt>Parecer (MCR 2-9)</dt><dd>${PARECER[f.parecer] ? paBadge(f.parecer) : esc(f.parecer)}</dd>
+      <dt>Motivos</dt><dd>${esc(f.motivos || 'Nenhum impedimento, condição ou alerta nas fontes consultadas.')}</dd>
+      <dt>Situação no Sicar</dt><dd>${esc(f.condicao || '—')}</dd>
+      <dt>Área declarada</dt><dd>${fmt(f.area_ha, 2)} ha · ${fmt(f.modulos_fiscais, 2)} módulos fiscais</dd>
+      <dt>Áreas protegidas e públicas</dt><dd>${areas || 'Nenhuma sobreposição'}</dd>
+      <dt>Base do Sicar</dt><dd>${f.base_sicar ? new Date(f.base_sicar + 'T12:00').toLocaleDateString('pt-BR') : '—'}</dd>
+      <dt>Hash SHA-256</dt><dd><code class="h">${esc(sha256)}</code></dd>
+    </dl></div>
+    <p class="small muted" style="margin-top:14px">O hash é calculado sobre esses dados no momento da emissão; o código impresso
+      são os primeiros 16 caracteres dele. O parecer resume dados públicos e não substitui a análise oficial.</p>`;
+}
+document.getElementById('f').onsubmit = e => { e.preventDefault(); ver(inp.value); };
+const c = new URLSearchParams(location.search).get('c');
+if (c) { inp.value = c; ver(c); }
+</script>
+</body>
+</html>

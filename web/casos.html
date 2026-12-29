@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casos de uso — CAR Aberto</title>
+<meta name="description" content="Como bancos, órgãos ambientais e auditores usam o CAR Aberto, com números reais da Paraíba: carteira de crédito, gleba, monitoramento, fila de análise e comprovante.">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 8px 0 40px; }
+  .kpis div { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .kpis b { display: block; font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1.1; letter-spacing: -.02em; }
+  .kpis span { font-size: .88rem; color: var(--ink-2); }
+  .caso { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(20px, 4vw, 48px);
+    padding: 36px 0; border-top: 1px solid var(--line); }
+  .caso h2 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); margin: 4px 0 10px; }
+  .caso .quem { font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
+  .caso p { margin: 0 0 10px; }
+  .res { background: var(--surface-2); border-radius: var(--radius); padding: 20px 22px; }
+  .res table { width: 100%; border-collapse: collapse; font-size: .92rem; margin: 6px 0 10px; }
+  .res td { padding: 6px 0; border-bottom: 1px solid var(--line); } .res td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .res blockquote { margin: 10px 0; padding: 10px 14px; border-left: 3px solid var(--line-2); background: var(--surface); font-size: .9rem; color: var(--ink-2); }
+  .res .try { display: inline-block; margin-top: 6px; font-weight: 650; }
+  .nao { border-left: 3px solid var(--st-warn); padding-left: 16px; margin-top: 36px; }
+  @media (max-width: 860px) { .caso { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Casos de uso</div>
+  <h1>O que o CAR Aberto resolve, com dados reais.</h1>
+  <p class="lead">Cada caso abaixo foi medido no site em 18/12/2026, sobre a cópia do Sicar do mesmo dia, para a Paraíba.
+    Os códigos de imóveis aparecem abreviados.</p>
+</div></header>
+<main class="wrap" style="padding-top:32px;padding-bottom:60px">
+  <div class="kpis">
+    <div><b>221.689</b><span>inscrições no CAR da Paraíba</span></div>
+    <div><b>91%</b><span>aguardando análise do órgão ambiental</span></div>
+    <div><b>8 anos</b><span>de espera na mediana</span></div>
+    <div><b>2.296</b><span>com impedimento de crédito pelo Manual de Crédito Rural</span></div>
+  </div>
+
+  <section class="caso">
+    <div><div class="quem">Bancos e cooperativas</div>
+      <h2>Revisar a carteira de crédito rural inteira</h2>
+      <p>O Manual de Crédito Rural (seção 2-9) proíbe crédito a imóvel com embargo, CAR suspenso ou cancelado, ou sobre terra indígena
+        homologada, quilombo titulado ou floresta pública tipo B. A partir de 04/01/2027 o banco também precisa conferir desmatamento
+        posterior a 2019 nos imóveis maiores. Hoje isso se faz imóvel por imóvel.</p></div>
+    <div class="res">
+      <p><b>Teste:</b> os 4.733 imóveis ativos da Paraíba com mais de 4 módulos fiscais, numa só consulta.</p>
+      <table>
+        <tr><td>Impedimento</td><td class="n">159 imóveis · 105 mil ha</td></tr>
+        <tr><td>Condicionado (exige documento)</td><td class="n">1.791 imóveis · 795 mil ha</td></tr>
+        <tr><td>Atenção</td><td class="n">1.760 imóveis · 564 mil ha</td></tr>
+        <tr><td>Nada encontrado</td><td class="n">1.023 imóveis · 241 mil ha</td></tr>
+      </table>
+      <p class="small">Resposta em 8 segundos; Excel em 6. Cada linha traz o motivo com o item do Manual, o relatório em PDF e o comprovante.</p>
+      <blockquote>Coremas, 9.069 ha: 14 embargos IBAMA sobre 1,4 ha (menos de 0,1% do imóvel) e 58 ha desmatados após 2019. O sistema avisa
+        que cabe a exceção do item 2-9-12 até 30/06/2027 e que a verificação do desmatamento é obrigatória a partir de 04/01/2027.</blockquote>
+      <a class="try" href="carteira.html">Verificar uma carteira →</a></div>
+  </section>
+
+  <section class="caso">
+    <div><div class="quem">Bancos e cooperativas</div>
+      <h2>Verificar a gleba, não só o imóvel</h2>
+      <p>O Sicor recebe o polígono da gleba financiada. Um CAR limpo não garante que a gleba esteja limpa: ela pode cair fora do imóvel
+        ou justo sobre a parte embargada.</p></div>
+    <div class="res">
+      <p><b>Teste:</b> uma gleba de 30,6 ha em Pombal, enviada como polígono.</p>
+      <blockquote>1 embargo IBAMA sobre 30,39 ha da própria gleba; 12,6 ha desmatados após 31/07/2019 dentro da gleba (PRODES); gleba sobre
+        2 imóveis do CAR. <b>Impedimento.</b></blockquote>
+      <p class="small">Menos de 0,1 segundo. Aceita KML, GeoJSON ou Shapefile, até 100 glebas por arquivo; o arquivo é lido no navegador.</p>
+      <a class="try" href="gleba.html">Verificar uma gleba →</a></div>
+  </section>
+
+  <section class="caso">
+    <div><div class="quem">Bancos e cooperativas</div>
+      <h2>Acompanhar a carteira depois do crédito</h2>
+      <p>O crédito é verificado uma vez; o imóvel muda depois. Um embargo novo é risco de crédito e de reputação para o banco.</p></div>
+    <div class="res">
+      <p><b>Teste:</b> 550 imóveis, novidades desde 18/06/2026.</p>
+      <table>
+        <tr><td>Imóveis com novidade</td><td class="n">36</td></tr>
+        <tr><td>Novidades (embargos IBAMA de outubro de 2026, em Areia, Arara, Pirpirituba…)</td><td class="n">42</td></tr>
+      </table>
+      <p class="small">0,7 segundo. Na Amazônia e no Cerrado entram também os alertas de desmatamento DETER, quase diários: no Acre, 2.276 imóveis
+        têm alertas recentes. Sem cadastro: o banco envia a lista todo dia pelo seu sistema, e nada da carteira fica guardado.</p>
+      <a class="try" href="carteira.html">Monitorar uma carteira →</a></div>
+  </section>
+
+  <section class="caso">
+    <div><div class="quem">Órgãos ambientais</div>
+      <h2>Ordenar a fila de análise</h2>
+      <p>Na Paraíba, 202.721 inscrições esperam análise, metade delas há mais de 8 anos. Sem um critério, o técnico pega a próxima da lista.</p></div>
+    <div class="res">
+      <table>
+        <tr><td>Com impedimento: começar por elas</td><td class="n">746</td></tr>
+        <tr><td>Simples: sem achados, pequenas e sem alerta de qualidade, candidatas à análise em lote</td><td class="n">90 mil (45%)</td></tr>
+        <tr><td>Pares de vizinhos sobrepostos, para notificar juntos</td><td class="n">142 mil</td></tr>
+        <tr><td>… dos quais duplicados (o mesmo imóvel inscrito duas vezes)</td><td class="n">3.780 · 90 mil ha</td></tr>
+      </table>
+      <blockquote>Santa Teresinha: duas inscrições de 2.524 ha (PB-2513802-6813…4406 e PB-2513802-96FA…0D55) se sobrepõem em 97,7%.</blockquote>
+      <p class="small">Por município, com Excel para dividir entre a equipe. Pedras de Fogo, por exemplo: 10 com impedimento, 379 simples, 2.257 pares em conflito.</p>
+      <a class="try" href="fila.html">Abrir a fila de análise →</a></div>
+  </section>
+
+  <section class="caso">
+    <div><div class="quem">Terras tradicionais e áreas protegidas</div>
+      <h2>O que não aparece no CAR</h2>
+      <p>O cadastro não diz se o imóvel está sobre terra indígena, quilombo, unidade de conservação ou floresta pública. O CAR Aberto cruza cada
+        imóvel com FUNAI, INCRA, CNUC e o Cadastro Nacional de Florestas Públicas.</p></div>
+    <div class="res">
+      <blockquote>Rio Tinto, 2.552 ha: 97,4% dentro da Terra Indígena Potiguara de Monte-Mor (homologada), além de uma APA e uma ARIE federais.
+        Impedimento pelo item 2-9-7, salvo proponente indígena desta terra.</blockquote>
+      <table>
+        <tr><td>Imóveis em terra indígena homologada ou regularizada</td><td class="n">19</td></tr>
+        <tr><td>Sobre territórios quilombolas em processo</td><td class="n">130</td></tr>
+        <tr><td>Em unidades de conservação (crédito só conforme o plano de manejo)</td><td class="n">3.364</td></tr>
+      </table>
+      <a class="try" href="recorte.html">Baixar a lista →</a></div>
+  </section>
+
+  <section class="caso">
+    <div><div class="quem">Auditoria e Ministério Público</div>
+      <h2>Provar o que se sabia no dia da decisão</h2>
+      <p>Se surge um problema depois do crédito, o banco precisa mostrar o que a informação pública dizia quando decidiu, mesmo que o cadastro
+        tenha mudado.</p></div>
+    <div class="res">
+      <p>Cada relatório em PDF traz um código e um QR. Quem o lê vê o que o relatório dizia naquele dia, com um hash SHA-256 que mostra que o
+        registro guardado não foi alterado.</p>
+      <a class="try" href="verificar.html">Verificar um comprovante →</a></div>
+  </section>
+
+  <div class="nao small"><b>O que ainda não é verificado:</b> o cadastro de empregadores por trabalho análogo ao escravo (item 2-9-4), que é sobre a pessoa
+    e não sobre o imóvel; as exceções que dependem de documento do proponente; o desmatamento é calculado sobre o PRODES, e a lista oficial do item
+    17 é a do Ministério do Meio Ambiente; o DETER cobre só Amazônia e Cerrado. O parecer resume dados públicos e não substitui a análise oficial.</div>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261218j';
+chrome();
+</script>
+</body>
+</html>

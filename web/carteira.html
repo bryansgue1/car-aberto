@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar carteira — CAR Aberto</title>
+<meta name="description" content="Envie uma planilha com códigos do CAR ou coordenadas e receba, para cada imóvel, situação no Sicar, embargos, desmatamento, terras indígenas, quilombos, unidades de conservação e florestas públicas, com parecer pelo Manual de Crédito Rural, Excel e relatórios em PDF.">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .work { padding-top: 36px; }
+  /* input strip: file | paste | actions */
+  .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, .8fr); gap: 16px; align-items: stretch;
+    padding-bottom: 32px; margin-bottom: 32px; border-bottom: 1px solid var(--line); }
+  .in .side { display: flex; flex-direction: column; gap: 10px; justify-content: space-between; }
+  .in .side .btn { width: 100%; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .drop { border: 2px dashed var(--line-2); border-radius: 16px; padding: 22px; text-align: center; cursor: pointer; background: var(--surface-2); }
+  .drop.over { border-color: var(--brand); background: var(--brand-soft); }
+  .drop svg { width: 34px; height: 34px; color: var(--brand); }
+  .drop b { display: block; margin: 6px 0 2px; }
+  textarea.input { height: 100%; min-height: 150px; font: 14px/1.5 ui-monospace, Menlo, monospace; resize: vertical; }
+  .count { font-size: .9rem; color: var(--ink-2); min-height: 1.4em; }
+  .privacy { font-size: .84rem; color: var(--ink-3); }
+  .sum { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 3px solid var(--ink); }
+  .sum button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 16px 12px 14px 0; cursor: pointer;
+    font: inherit; color: var(--ink); }
+  .sum button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 currentColor; }
+  .sum .num { font-size: clamp(2rem, 3.4vw, 2.8rem); display: block; margin-top: 8px; color: var(--ink); }
+  .sum small { display: block; color: var(--ink-2); font-size: .82rem; margin-top: 6px; line-height: 1.35; }
+  .dl { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 14px; align-items: center; }
+  .dl .sp { flex: 1; }
+  .res td, .res th { vertical-align: top; text-align: left; }
+  .res td.n { text-align: right; white-space: nowrap; }
+  .res { min-width: 720px; }
+  .res .ent { min-width: 210px; }
+  .res .ent b { display: block; }
+  .res .ent code { font-size: 11.5px; color: var(--ink-2); word-break: break-all; }
+  .res .mot { color: var(--ink-2); font-size: .88rem; min-width: 200px; }
+  .res .loc { font-size: .88rem; min-width: 160px; } .res .loc span { color: var(--ink-2); display: block; font-size: .82rem; }
+  .res .act a { white-space: nowrap; margin-right: 10px; font-size: .86rem; }
+  .empty { border-radius: 18px; background: var(--surface-2); padding: clamp(24px, 4vw, 44px); }
+  .empty ol { padding-left: 20px; color: var(--ink-2); } .empty li { margin-bottom: 8px; }
+  .apihint summary { cursor: pointer; font-weight: 650; margin-top: 22px; }
+  .apihint pre { background: var(--forest); color: #e9f1ec; padding: 16px; border-radius: 12px; font-size: 13px; }
+  .more { margin-top: 12px; }
+  @media (max-width: 900px) { .in { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .res { min-width: 0; } .res .ent, .res .mot, .res .loc { width: auto; min-width: 0; }
+    .res thead { display: none; } .res tr { display: grid; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .res td { border: 0; padding: 3px 0; } .res td.n { text-align: left; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap">
+  <div class="eyebrow">Para bancos, cooperativas e certificadoras</div>
+  <h1>Verifique uma carteira inteira em segundos.</h1>
+  <p class="lead">Envie uma planilha com códigos do CAR ou coordenadas das propriedades. Para cada uma, o parecer pelo
+    Manual de Crédito Rural: situação no Sicar, embargos, desmatamento após 31/07/2019, terras indígenas, quilombos,
+    unidades de conservação e florestas públicas. Até 10 mil por vez.</p>
+</div></header>
+
+<main class="wrap work">
+  <section class="in" aria-label="Entrada">
+    <label class="drop" id="drop" for="file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <b>Arraste a planilha aqui</b><span class="small muted">Excel ou CSV, com uma coluna de códigos do CAR ou de latitude e longitude</span>
+      <input type="file" id="file" accept=".csv,.txt,.xlsx,.xls" hidden>
+    </label>
+    <textarea class="input" id="txt" spellcheck="false" aria-label="Códigos do CAR ou coordenadas, um por linha"
+      placeholder="Ou cole aqui, um por linha:&#10;PB-2513968-170797731A29425DB0757353286F52B5&#10;contrato 1042; -7.0856, -38.1510"></textarea>
+    <div class="side">
+      <div class="count" id="count" aria-live="polite">Nenhuma entrada ainda.</div>
+      <button class="btn btn-primary" id="go" type="button">Verificar</button>
+      <button class="btn btn-ghost" id="ex" type="button">Usar um exemplo</button>
+      <p class="privacy" style="margin:0">A planilha é lida no seu navegador. Só os códigos e as coordenadas são enviados; nomes, CPF e
+      valores ficam com você.</p>
+    </div>
+  </section>
+
+  <section id="out" aria-live="polite">
+    <div class="empty">
+      <h2 style="font-size:1.6rem">Como funciona</h2>
+      <ol>
+        <li>Envie a planilha da carteira ou cole os códigos. Pode ter outras colunas (contrato, cliente): uma delas vira o
+          identificador de cada linha.</li>
+        <li>Cada propriedade recebe um parecer seguindo o Manual de Crédito Rural, seção 2-9: <b>impedimento</b> (o crédito é
+          vedado), <b>condicionado</b> (só com um documento, como ASV, PRAD ou plano de manejo), <b>atenção</b>,
+          <b>nada encontrado</b> ou <b>não encontrado</b>, com o motivo e o item do Manual.</li>
+        <li>Baixe o resultado em Excel e os relatórios em PDF para o dossiê de crédito.</li>
+      </ol>
+      <p class="small muted" style="margin:0">Fontes: Sicar/Serviço Florestal Brasileiro (cópia diária), embargos IBAMA e ICMBio,
+        PRODES/INPE, terras indígenas (FUNAI), unidades de conservação (CNUC/MMA), territórios quilombolas (INCRA) e
+        florestas públicas (CNFP/SFB). O parecer resume dados públicos e não substitui a análise do órgão ambiental nem a consulta oficial.</p>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261218j';
+chrome();
+{
+  const $ = id => document.getElementById(id);
+  const COD = /[A-Z]{2}-\d{7}-[0-9A-F.]{32,40}/i;
+  const NUM = /-?\d{1,3}(?:[.,]\d+)?/g;
+  const EXEMPLO = `contrato 1001; PB-2513968-170797731A29425DB0757353286F52B5
+contrato 1002; PB-2500775-0AD56C5EE5134E038E7FB037B1D0683A
+contrato 1003; PB-2516508-243CB3F366404B808F1CC0691F90E57B
+contrato 1004; PB-2511608-50E6801F9B5A42E2A504FFB12C5CBA59
+contrato 1005; PB-2515500-2FDED5E3B8C24570B8361A77C394D376
+contrato 1006; PB-2511202-3E373F93D71245CC9EA9574C46D8F576
+contrato 1007; PB-2511004-954F88D998D54C89A57B95747650C5F1
+contrato 1008; -7.0856, -38.1510
+contrato 1009; -6.34697, -36.28174
+contrato 1010; -8.12529, -36.68984
+contrato 1011; PB-2599999-00000000000000000000000000000000`;
+
+  // One entry per line or spreadsheet row: a CAR code anywhere in it, else a lat/lon pair
+  // (Brazil: lat -34..6, lon -74..-28, so the order is detected). The rest of the row is its id.
+  function entrada(cells) {
+    const line = cells.join(' ; ');
+    const m = line.match(COD);
+    if (m) {
+      const id = cells.map(c => String(c).trim()).filter(c => c && !COD.test(c)).join(' ').slice(0, 80);
+      return { cod: m[0].toUpperCase(), id };
+    }
+    const nums = cells.flatMap(c => typeof c === 'number' ? [c] : (String(c).match(NUM) || []).map(x => +x.replace(',', '.')));
+    const pairs = [];
+    for (let i = 0; i + 1 < nums.length; i++) pairs.push([nums[i], nums[i + 1]]);
+    const ok = ([a, b]) => a >= -34 && a <= 6 && b >= -74 && b <= -28 && (String(a).includes('.') || String(b).includes('.'));
+    for (const p of pairs) {
+      const ll = ok(p) ? p : ok([p[1], p[0]]) ? [p[1], p[0]] : null;
+      if (ll) {
+        // the id: every cell that does not hold the coordinates themselves
+        const holds = c => typeof c === 'number' ? c === p[0] || c === p[1]
+          : (String(c).match(NUM) || []).some(x => +x.replace(',', '.') === p[0] || +x.replace(',', '.') === p[1]);
+        const id = cells.filter(c => String(c).trim() && !holds(c)).map(c => String(c).trim()).join(' ').slice(0, 80);
+        return { lat: ll[0], lon: ll[1], id };
+      }
+    }
+    return null;
+  }
+  const fromText = t => t.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    .map(l => entrada(l.split(/[;\t]/))).filter(Boolean);
+
+  let itens = [];
+  const contar = () => {
+    const c = itens.filter(i => i.cod).length, p = itens.length - c;
+    $('count').textContent = itens.length ? `${fmt(itens.length)} entradas: ${fmt(c)} códigos e ${fmt(p)} coordenadas` : '';
+  };
+  $('txt').addEventListener('input', () => { itens = fromText($('txt').value); contar(); });
+  $('ex').onclick = () => { $('txt').value = EXEMPLO; itens = fromText(EXEMPLO); contar(); verificar(); };
+
+  // SheetJS, loaded only when a spreadsheet is read or written.
+  const sheetjs = () => window.XLSX ? Promise.resolve() : new Promise((ok, err) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = err;
+    document.head.appendChild(s);
+  });
+
+  async function lerArquivo(f) {
+    let linhas;
+    if (/\.xlsx?$/i.test(f.name)) {
+      await sheetjs();
+      const wb = XLSX.read(await f.arrayBuffer());
+      linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
+    } else {
+      const t = await f.text();
+      const sep = (t.split('\n')[0].match(/;/g) || []).length ? ';' : t.includes('\t') ? '\t' : ',';
+      // comma-separated files: commas inside decimals are not expected there
+      linhas = t.split(/\r?\n/).map(l => l.split(sep).map(c => c.replace(/^"|"$/g, '')));
+    }
+    itens = linhas.map(r => entrada(r.filter(c => c !== null && c !== undefined))).filter(Boolean);
+    $('txt').value = itens.map(i => (i.id ? i.id + '; ' : '') + (i.cod || `${i.lat}, ${i.lon}`)).join('\n');
+    contar();
+  }
+  $('file').onchange = e => e.target.files[0] && lerArquivo(e.target.files[0]);
+  const drop = $('drop');
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); e.dataTransfer.files[0] && lerArquivo(e.dataTransfer.files[0]); });
+
+  const corpo = () => {
+    itens.forEach((it, k) => it.pos = k);
+    const cods = itens.filter(i => i.cod), pts = itens.filter(i => !i.cod);
+    return { ordem: [...cods, ...pts], body: { codigos: cods.map(i => i.cod), pontos: pts.map(i => ({ lat: i.lat, lon: i.lon })) } };  // ids stay in the browser; results come back in input order
+  };
+  async function baixar(url, body, nome, btn) {
+    const t = btn.textContent; btn.textContent = 'Gerando…'; btn.disabled = true;
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error((await r.json()).detail || r.status);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await r.blob()); a.download = nome; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { alertar(`Não foi possível gerar o arquivo: ${e.message}`); }
+    btn.textContent = t; btn.disabled = false;
+  }
+  const alertar = m => $('out').insertAdjacentHTML('afterbegin', `<p class="card" role="alert">${esc(m)}</p>`);
+
+  let res = [], filtro = null, mostrar = 200;
+  async function verificar() {
+    if (!itens.length) { $('count').textContent = 'Nenhum código do CAR ou coordenada reconhecido.'; return; }
+    if (itens.length > 10000) { $('count').textContent = 'Máximo de 10 mil entradas por vez.'; return; }
+    $('out').innerHTML = '<div class="empty">Verificando…</div>';
+    const { ordem, body } = corpo();
+    const t0 = performance.now();
+    try {
+      const r = await fetch('lote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error((await r.json()).detail || r.status);
+      const d = await r.json();
+      // the API answers codes first, then points: put rows back in the spreadsheet's order
+      res = d.resultados.map((x, k) => ({ ...x, id: ordem[k].id || '', pos: ordem[k].pos })).sort((a, b) => a.pos - b.pos);
+      filtro = null; mostrar = 200;
+      render(d.resumo, performance.now() - t0);
+    } catch (e) { $('out').innerHTML = `<div class="empty">Erro ao verificar: ${esc(e.message)}</div>`; }
+  }
+  $('go').onclick = verificar;
+
+  function render(resumo, ms) {
+    const sum = Object.keys(PARECER).map(k => `<button type="button" data-k="${k}" aria-pressed="false" class="pa-${k}">
+      ${paBadge(k)}<span class="num">${fmt(resumo[k] || 0)}</span><small>${esc(PARECER[k].d)}</small></button>`).join('');
+    const flag = res.filter(r => r.parecer !== 'ok' && r.parecer !== 'nao_encontrado').map(r => r.cod_imovel).filter(Boolean);
+    $('out').innerHTML = `
+      <h2 style="font-size:1.6rem;margin-bottom:4px">${fmt(res.length)} propriedades verificadas em ${ms < 1000 ? fmt(ms) + ' ms' : fmt(ms / 1000, 1) + ' s'}</h2>
+      <p class="muted small" style="margin-bottom:18px">Clique num parecer para filtrar a tabela.</p>
+      <div class="sum">${sum}</div>
+      <div class="dl">
+        <button class="btn btn-dark btn-sm" id="xlsx">Baixar Excel</button>
+
+        <button class="btn btn-ghost btn-sm" id="zip" ${flag.length ? '' : 'disabled'}>PDFs com impedimento, condição ou atenção (${fmt(Math.min(flag.length, 100))})</button>
+        <span class="sp"></span>
+      </div>
+      <div class="tbl"><table class="res"><thead><tr><th>Entrada</th><th>Parecer</th><th>Motivos</th><th>Município e situação no Sicar</th>
+        <th style="text-align:right">Área</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div id="more"></div>
+      <section class="card" id="mon" style="margin-top:28px">
+        <h3 style="margin:0 0 4px">Monitorar esta carteira</h3>
+        <p class="small muted" style="margin:0 0 12px">O que mudou nestes imóveis desde a última verificação: alertas de desmatamento
+          DETER/INPE (Amazônia e Cerrado, atualizados quase diariamente), embargos novos e mudança de situação, condição ou área no CAR.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">
+          <label class="small">Novidades desde <input class="input" type="date" id="desde" style="width:auto"></label>
+          <button class="btn btn-dark btn-sm" id="novid" type="button">Ver novidades</button>
+          <button class="btn btn-ghost btn-sm" id="novxlsx" type="button">Baixar Excel</button>
+        </div>
+        <div id="novres" aria-live="polite"></div>
+      </section>
+      <p class="small" style="border-left:3px solid var(--st-warn);padding-left:12px;margin-top:20px"><b>O que não é verificado aqui:</b>
+        o cadastro de empregadores por trabalho análogo ao escravo (MCR 2-9-4), que é sobre a pessoa e não sobre o imóvel,
+        e as exceções que dependem de documento do proponente (ser indígena ou quilombola da própria terra, matrícula do imóvel).
+        O desmatamento é calculado sobre o PRODES; a lista oficial para o item 17 é a do Ministério do Meio Ambiente.</p>
+      <p class="small">Tem o polígono da gleba financiada? <a href="gleba.html">Verifique a gleba →</a></p>
+      <details class="apihint"><summary>Integrar ao sistema do banco (API)</summary>
+        <p class="small muted">A mesma verificação, sem tela: um POST com até 10 mil códigos ou pontos, resposta em JSON, CSV ou Excel.
+          Sem cadastro e sem chave.</p>
+        <pre>curl -X POST ${esc(location.origin)}/lote?formato=xlsx \\
+  -H 'content-type: application/json' -o carteira.xlsx \\
+  -d '{"codigos": ["PB-2513968-170797731A29425DB0757353286F52B5"],
+       "pontos": [{"lat": -7.0856, "lon": -38.1510, "id": "contrato 1008"}]}'</pre>
+        <p class="small">Para monitorar todo dia, agende no servidor do banco:</p>
+        <pre>curl -X POST ${esc(location.origin)}/monitor?formato=xlsx \
+  -H 'content-type: application/json' -o novidades.xlsx \
+  -d '{"codigos": [...], "desde": "2026-12-01"}'</pre>
+        <p class="small"><a href="docs#/default/lote_lote_post">Documentação completa</a></p></details>`;
+    const ult = localStorage.getItem('carteira-ultima');
+    $('desde').value = ult || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const monCorpo = () => ({ codigos: [...new Set(res.map(r => r.cod_imovel).filter(Boolean))].slice(0, 10000), desde: $('desde').value });
+    $('novxlsx').onclick = e => baixar('monitor?formato=xlsx', monCorpo(), `novidades-${$('desde').value}.xlsx`, e.target);
+    $('novid').onclick = async () => {
+      const b = monCorpo();
+      if (!b.codigos.length) { $('novres').innerHTML = '<p class="small muted">Nenhum imóvel encontrado para monitorar.</p>'; return; }
+      $('novres').innerHTML = '<p class="small muted">Buscando…</p>';
+      try {
+        const r = await fetch('monitor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+        const d = await r.json(); if (!r.ok) throw new Error(d.detail || r.status);
+        localStorage.setItem('carteira-ultima', new Date().toISOString().slice(0, 10));
+        const id = Object.fromEntries(res.filter(x => x.cod_imovel).map(x => [x.cod_imovel, x.id]));
+        $('novres').innerHTML = !d.novidades.length
+          ? `<p class="small" style="margin-top:12px">Nada novo em ${fmt(d.imoveis_monitorados)} imóveis desde ${new Date(d.desde + 'T12:00').toLocaleDateString('pt-BR')}.</p>`
+          : `<p class="small" style="margin-top:12px"><b>${fmt(d.imoveis_com_novidade)}</b> de ${fmt(d.imoveis_monitorados)} imóveis com novidade.</p>
+            <div class="tbl"><table class="res"><thead><tr><th>Data</th><th>Imóvel</th><th>Novidade</th><th>Parecer atual</th></tr></thead><tbody>
+            ${d.novidades.map(n => `<tr><td style="white-space:nowrap">${new Date(n.data + 'T12:00').toLocaleDateString('pt-BR')}</td>
+              <td>${id[n.cod_imovel] ? `<b>${esc(id[n.cod_imovel])}</b><br>` : ''}<a href="mapa.html?imovel=${encodeURIComponent(n.cod_imovel)}"><code>${esc(n.cod_imovel)}</code></a></td>
+              <td>${esc(n.descricao)}</td><td>${paBadge(n.parecer_atual)}</td></tr>`).join('')}</tbody></table></div>`;
+      } catch (e) { $('novres').innerHTML = `<p class="small">Erro: ${esc(e.message)}</p>`; }
+    };
+    document.querySelectorAll('.sum button').forEach(b => b.onclick = () => {
+      filtro = filtro === b.dataset.k ? null : b.dataset.k; mostrar = 200;
+      document.querySelectorAll('.sum button').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === filtro));
+      linhas();
+    });
+    $('xlsx').onclick = async () => {  // built here, so the bank's own ids go in without leaving the browser
+      await sheetjs();
+      const lin = res.map(r => ({ identificador: r.id, entrada: r.entrada, parecer: PARECER[r.parecer].t, motivos: r.motivos,
+        cod_imovel: r.cod_imovel, municipio: r.municipio, uf: r.uf, situacao_sicar: r.condicao, status: r.status_imovel,
+        area_ha: r.area_ha, modulos_fiscais: r.modulos_fiscais, embargos: r.embargos_n,
+        desmatamento_pos_2019_ha: r.desmat_pos2019_ha, desmatamento_pos_2008_ha: r.desmat_pos2008_ha,
+        ultimo_ano_desmatamento: r.desmat_ultimo_ano, alertas_deter_ha: r.deter_ha, ultimo_alerta_deter: r.deter_ultimo,
+        nota_qualidade: r.nota_qualidade,
+        relatorio_pdf: r.cod_imovel ? `${location.origin}/relatorio/${r.cod_imovel}.pdf` : '' }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lin), 'Carteira');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Fontes', 'Sicar/SFB (cópia diária), IBAMA, ICMBio, PRODES e DETER/INPE, FUNAI, CNUC/MMA, INCRA, CNFP/SFB'],
+        ['Gerado em', new Date().toLocaleString('pt-BR')], ['Aviso', 'O parecer resume dados públicos e não substitui a análise oficial.'],
+        ...Object.values(PARECER).map(p => [p.t, p.d])]), 'Sobre');
+      XLSX.writeFile(wb, 'carteira-car-aberto.xlsx');
+    };
+    $('zip').onclick = e => baixar('relatorios.zip', { codigos: [...new Set(flag)].slice(0, 100) }, 'relatorios-car-aberto.zip', e.target);
+    linhas();
+  }
+
+  function linhas() {
+    const vis = res.filter(r => !filtro || r.parecer === filtro);
+    $('rows').innerHTML = vis.slice(0, mostrar).map(r => {
+      const c = r.cod_imovel ? encodeURIComponent(r.cod_imovel) : '';
+      return `<tr><td class="ent">${r.id ? `<b>${esc(r.id)}</b>` : ''}<code>${esc(r.entrada)}</code></td>
+        <td>${paBadge(r.parecer)}</td><td class="mot">${esc(r.motivos || '')}</td>
+        <td class="loc">${r.municipio ? `${esc(r.municipio)}/${esc(r.uf)}<span>${esc(r.condicao)}</span>` : ''}</td>
+        <td class="n">${r.area_ha != null ? fmt(r.area_ha, 1) + ' ha' : ''}</td>
+        <td class="act">${c ? `<a href="mapa.html?imovel=${c}" target="_blank" rel="noopener">Mapa</a><a href="relatorio/${c}.pdf" target="_blank" rel="noopener">PDF</a>` : ''}</td></tr>`;
+    }).join('');
+    $('more').innerHTML = vis.length > mostrar
+      ? `<button class="btn btn-ghost btn-sm more" id="mais">Mostrar mais (${fmt(vis.length - mostrar)} restantes)</button>` : '';
+    if ($('mais')) $('mais').onclick = () => { mostrar += 500; linhas(); };
+  }
+}
+</script>
+</body>
+</html>

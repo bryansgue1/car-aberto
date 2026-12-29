@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baixar recorte — CAR Aberto</title>
+<meta name="description" content="Monte um recorte do CAR por município, situação, embargo, desmatamento ou mudanças recentes, veja no mapa e baixe em Excel, CSV, Shapefile, GeoPackage, GeoJSON ou Parquet.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .work { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: clamp(24px, 4vw, 44px); padding-top: 36px; align-items: start; }
+  form { display: grid; gap: 16px; }
+  label { display: grid; gap: 6px; font-weight: 650; font-size: .92rem; }
+  label small { font-weight: 400; color: var(--ink-3); }
+  select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
+    background-position: calc(100% - 20px) 50%, calc(100% - 14px) 50%; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 36px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .presets button { border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 6px 12px; min-height: 36px;
+    font: inherit; font-size: .86rem; cursor: pointer; color: var(--ink); }
+  .presets button:hover { border-color: var(--brand); color: var(--brand); }
+  .total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; border-top: 3px solid var(--ink); padding-top: 14px; }
+  .total .num { font-size: clamp(2.6rem, 5vw, 3.8rem); }
+  .total .muted { font-size: 1rem; }
+  #pmap { height: 380px; border-radius: 16px; overflow: hidden; position: relative; margin: 16px 0; background: var(--surface-2); }
+  #pmap .msg { position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--forest); color: #fff;
+    border-radius: 12px; padding: 10px 16px; font-size: .9rem; text-align: center; max-width: 80%; }
+  .formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 22px; }
+  .formats a { display: grid; gap: 2px; text-decoration: none; border: 1px solid var(--line-2); border-radius: 14px; padding: 12px 14px; color: var(--ink); }
+  .formats a:hover { border-color: var(--forest); background: var(--surface-2); }
+  .formats a b { font-size: 1rem; }
+  .formats a span { font-size: .8rem; color: var(--ink-2); }
+  .formats a[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+  .api { display: flex; gap: 8px; align-items: center; background: var(--forest); color: #e9f1ec; border-radius: 12px; padding: 10px 10px 10px 14px; }
+  .api code { flex: 1; font-size: 12.5px; overflow-wrap: anywhere; }
+  .api button { flex: none; }
+  .prev td, .prev th { text-align: left; }
+  @media (max-width: 900px) { .work { grid-template-columns: 1fr; } #pmap { height: 300px; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap">
+  <div class="eyebrow">Para pesquisa, fiscalização e imprensa</div>
+  <h1>Baixe só o pedaço do CAR que você precisa.</h1>
+  <p class="lead">Escolha município, situação, embargo, desmatamento ou o que mudou no último mês. Veja quantos imóveis são,
+    confira no mapa e baixe no formato do seu programa, sem baixar o estado inteiro.</p>
+</div></header>
+
+<main class="wrap work">
+  <form id="f" onsubmit="return false" aria-label="Filtros do recorte">
+    <div>
+      <div class="small muted" style="margin-bottom:8px">Atalhos</div>
+      <div class="presets" id="presets"></div>
+    </div>
+    <label>Estado <select class="input" id="uf"></select></label>
+    <label>Município <input class="input" id="municipio" list="muns" autocomplete="off" placeholder="Todos"></label>
+    <datalist id="muns"></datalist>
+    <label>Situação no Sicar
+      <select class="input" id="condicao">
+        <option value="">Todas</option>
+        <option>Aguardando análise</option>
+        <option>Em análise</option>
+        <option value="Analisado, em conformidade">Analisado, em conformidade</option>
+        <option value="aguardando atendimento a notificação">Notificado, aguardando o produtor</option>
+        <option value="aguardando regularização">Aguardando regularização ambiental</option>
+        <option value="Cancelado">Cancelado</option>
+      </select></label>
+    <label>Verificação socioambiental e qualidade
+      <select class="input" id="problema">
+        <option value="">Qualquer</option>
+        <option value="embargo">Com embargo IBAMA/ICMBio</option>
+        <option value="desmatamento_pos2019">Desmatamento após 31/07/2019</option>
+        <option value="desmatamento">Desmatamento após 2008</option>
+        <option value="terra_indigena">Sobre terra indígena</option>
+        <option value="quilombola">Sobre território quilombola</option>
+        <option value="unidade_conservacao">Dentro de unidade de conservação</option>
+        <option value="floresta_publica_b">Sobre floresta pública não destinada</option>
+        <option value="quase_identico">Provável cadastro duplicado</option>
+        <option value="contido_em_outro">Dentro de outro imóvel ativo</option>
+        <option value="sobreposicao">Sobreposição de 10% ou mais</option>
+        <option value="geometria_invalida">Geometria inválida</option>
+      </select></label>
+    <label>Mudou recentemente <small>comparando as cópias diárias do Sicar</small>
+      <div class="two">
+        <select class="input" id="mudou_para" aria-label="Mudou para">
+          <option value="">Não filtrar</option>
+          <option value="analisado">Foi analisado</option>
+          <option value="notificado">Foi notificado</option>
+          <option value="cancelado">Foi cancelado</option>
+          <option value="novo">Inscrição nova</option>
+          <option value="retificado">Retificou a área</option>
+        </select>
+        <select class="input" id="dias" aria-label="Período">
+          <option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option>
+        </select>
+      </div></label>
+    <label>Tipo de imóvel
+      <select class="input" id="tipo"><option value="">Todos</option><option value="IRU">Imóvel rural</option>
+        <option value="AST">Assentamento</option><option value="PCT">Povos e comunidades tradicionais</option></select></label>
+    <label>Área declarada (ha)
+      <div class="two"><input class="input" id="area_min" type="number" min="0" step="any" placeholder="mínima" aria-label="Área mínima">
+        <input class="input" id="area_max" type="number" min="0" step="any" placeholder="máxima" aria-label="Área máxima"></div></label>
+    <button class="btn btn-ghost" type="reset" id="limpar">Limpar filtros</button>
+  </form>
+
+  <section aria-live="polite">
+    <div class="total"><span class="num" id="total">—</span><span class="muted" id="desc">imóveis no recorte</span></div>
+    <div id="pmap"><div class="msg" id="pmsg" hidden></div></div>
+    <h2 style="font-size:1.35rem">Baixar</h2>
+    <div class="formats" id="formats"></div>
+    <div class="api"><code id="apiurl"></code><button class="btn btn-primary btn-sm" id="copy" type="button">Copiar</button></div>
+    <p class="small muted" style="margin-top:8px">O mesmo recorte pela API: troque <code>formato</code> por json, csv, xlsx, parquet,
+      geojson, gpkg ou shp. Coordenadas em SIRGAS 2000 (EPSG:4674). <a href="dicionario.html">O que significa cada coluna</a>.</p>
+    <h2 style="font-size:1.35rem;margin-top:28px">Primeiras linhas</h2>
+    <div class="tbl"><table class="prev"><thead><tr><th>Código do CAR</th><th>Município</th><th>Situação</th><th style="text-align:right">Área (ha)</th>
+      <th style="text-align:right">Embargos</th><th style="text-align:right">Desm. pós-2019 (ha)</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module">
+import { chrome, api, fmt, esc, ufSelect } from './assets/app.js?v=20261218j';
+chrome();
+{
+  const $ = id => document.getElementById(id);
+  const CAMPOS = ['uf', 'municipio', 'condicao', 'problema', 'mudou_para', 'dias', 'tipo', 'area_min', 'area_max'];
+  const MAX_ARQ = 50000, MAX_MAPA = 3000;
+  const FORMATOS = [
+    ['xlsx', 'Excel', 'planilha, sem geometria'], ['csv', 'CSV', 'texto, sem geometria'],
+    ['shp', 'Shapefile', 'zip, para QGIS e ArcGIS'], ['gpkg', 'GeoPackage', 'um arquivo, para QGIS'],
+    ['geojson', 'GeoJSON', 'para web e Python'], ['parquet', 'GeoParquet', 'para R, Python e DuckDB']];
+  const PRESETS = [
+    ['Embargados na Paraíba', { uf: 'PB', problema: 'embargo' }],
+    ['Desmatamento após 2019 em Manaíra', { uf: 'PB', municipio: 'Manaíra', problema: 'desmatamento_pos2019' }],
+    ['Notificados em Monteiro', { uf: 'PB', municipio: 'Monteiro', condicao: 'aguardando atendimento a notificação' }],
+    ['Analisados no último mês', { uf: 'PB', mudou_para: 'analisado', dias: '30' }],
+    ['Prováveis duplicados em Sousa', { uf: 'PB', municipio: 'Sousa', problema: 'quase_identico' }],
+    ['Sobre terras indígenas no Acre', { uf: 'AC', problema: 'terra_indigena' }]];
+
+  $('presets').innerHTML = PRESETS.map(([t], i) => `<button type="button" data-i="${i}">${esc(t)}</button>`).join('');
+  $('presets').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('f').reset(); Object.entries(PRESETS[b.dataset.i][1]).forEach(([k, v]) => $(k).value = v); municipios(); update();
+  };
+  const municipios = () => api('estatisticas', { uf: $('uf').value, por: 'municipio' }).then(d => {
+    $('muns').innerHTML = d.grupos.map(g => `<option value="${esc(g.grupo)}">`).join('');
+  }).catch(() => {});
+
+  // filters -> query params (the same names as the API's)
+  const params = () => {
+    const p = {};
+    for (const k of CAMPOS) { const v = $(k).value.trim(); if (v && k !== 'dias') p[k] = v; }
+    if (p.mudou_para) {
+      const d = new Date(); d.setDate(d.getDate() - +$('dias').value);
+      p.mudou_desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    return p;
+  };
+  const qs = p => new URLSearchParams(p).toString();
+
+  // map preview
+  const map = new maplibregl.Map({ container: 'pmap', style: 'https://tiles.openfreemap.org/styles/positron',
+    center: [-36.7, -7.15], zoom: 6.4, attributionControl: { compact: true } });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  const pronto = new Promise(ok => map.on('load', () => {
+    map.addSource('r', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({ id: 'rf', type: 'fill', source: 'r', paint: { 'fill-color': getComputedStyle(document.documentElement).getPropertyValue('--d-pendente').trim(), 'fill-opacity': .55 } });
+    map.addLayer({ id: 'rl', type: 'line', source: 'r', paint: { 'line-color': '#7a2a0c', 'line-width': .8 } });
+    ok();
+  }));
+
+  let seq = 0, timer;
+  async function update() {
+    const p = params(), me = ++seq;
+    history.replaceState(null, '', Object.keys(p).length ? '?' + qs({ ...p, dias: p.mudou_para ? $('dias').value : undefined }).replace(/&?dias=undefined/, '') : location.pathname);
+    const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}imoveis?${qs({ ...p, formato: 'csv', limite: MAX_ARQ })}`;
+    $('apiurl').textContent = url;
+    $('total').textContent = '…';
+    try {
+      const d = await api('imoveis', { ...p, limite: 8 });
+      if (me !== seq) return;
+      $('total').textContent = fmt(d.total);
+      $('desc').textContent = d.total === 1 ? 'imóvel no recorte' : 'imóveis no recorte';
+      $('rows').innerHTML = d.imoveis.map(r => `<tr><td><a href="mapa.html?imovel=${encodeURIComponent(r.cod_imovel)}"><code>${esc(r.cod_imovel)}</code></a></td>
+        <td>${esc(r.municipio)}</td><td class="small">${esc(r.condicao)}</td><td style="text-align:right">${fmt(r.area_ha, 1)}</td>
+        <td style="text-align:right">${fmt(r.embargos_n)}</td><td style="text-align:right">${fmt(r.desmat_pos2019_ha, 1)}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="muted">Nenhum imóvel com esses filtros.</td></tr>';
+      const big = d.total > MAX_ARQ;
+      $('formats').innerHTML = FORMATOS.map(([f, t, s]) => `<a href="imoveis?${qs({ ...p, formato: f, limite: MAX_ARQ })}" download
+        aria-disabled="${big || !d.total}"><b>${t}</b><span>${s}</span></a>`).join('')
+        + (big ? `<p class="small muted" style="grid-column:1/-1">Mais de ${fmt(MAX_ARQ)} imóveis: refine o filtro ou baixe por partes pela API (<code>offset</code>).</p>` : '');
+      await pronto;
+      if (me !== seq) return;
+      if (d.total && d.total <= MAX_MAPA) {
+        $('pmsg').hidden = false; $('pmsg').textContent = 'Carregando o mapa…';
+        const g = await api('imoveis', { ...p, formato: 'geojson', limite: MAX_MAPA });
+        if (me !== seq) return;
+        map.getSource('r').setData(g);
+        const b = new maplibregl.LngLatBounds();
+        const walk = c => typeof c[0] === 'number' ? b.extend(c) : c.forEach(walk);
+        g.features.forEach(f => walk(f.geometry.coordinates));
+        if (!b.isEmpty()) map.fitBounds(b, { padding: 30, maxZoom: 14, duration: 600 });
+        $('pmsg').hidden = true;
+      } else {
+        map.getSource('r').setData({ type: 'FeatureCollection', features: [] });
+        $('pmsg').hidden = false;
+        $('pmsg').textContent = d.total ? `O mapa mostra até ${fmt(MAX_MAPA)} imóveis: escolha um município ou outro filtro.` : 'Nenhum imóvel com esses filtros.';
+      }
+    } catch (e) { if (me === seq) { $('total').textContent = '—'; $('desc').textContent = `Erro: ${e.message}`; } }
+  }
+  $('f').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 300); });
+  $('f').addEventListener('change', () => { clearTimeout(timer); timer = setTimeout(update, 100); });
+  $('limpar').onclick = () => setTimeout(update, 0);
+  $('copy').onclick = () => navigator.clipboard.writeText($('apiurl').textContent).then(() => $('copy').textContent = 'Copiado');
+
+  // start from the link's filters (shareable)
+  const u = new URLSearchParams(location.search);
+  ufSelect($('uf'), () => { $('municipio').value = ''; municipios(); }).then(() => {
+    for (const k of CAMPOS) if (u.get(k) && k !== 'uf') $(k).value = u.get(k);
+    municipios(); update();
+  });
+}
+</script>
+</body>
+</html>

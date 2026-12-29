@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAR Aberto</title>
+<meta name="description" content="Todo imóvel do CAR verificado na hora: parecer pelo Manual de Crédito Rural, embargos, desmatamento, terras indígenas e áreas protegidas, para bancos, órgãos ambientais e pesquisa. API aberta e IA.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  /* hero: the live map is the picture */
+  .hero { position: relative; min-height: min(86vh, 780px); display: grid; align-items: center; background: var(--forest); color: #fff; overflow: hidden; }
+  #hero-map { position: absolute; inset: 0; }
+  #hero-map canvas { outline: none; }
+  .hero::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, rgba(8, 26, 19, .94) 0%, rgba(8, 26, 19, .82) 36%, rgba(8, 26, 19, .15) 68%, rgba(8, 26, 19, 0) 100%); }
+  .hero .wrap { position: relative; z-index: 2; width: 100%; padding-block: 56px; pointer-events: none; }
+  .hero .copy { max-width: 600px; pointer-events: auto; }
+  .hero h1 { color: #fff; font-size: clamp(2.6rem, 6vw, 4.6rem); }
+  .hero h1 em { font-style: normal; color: var(--ipe); }
+  .hero .lead { font-size: clamp(1.05rem, 1.6vw, 1.25rem); color: #d3e2da; max-width: 520px; }
+  .hero .search { margin: 28px 0 12px; }
+  .hero .search .input { min-height: 58px; font-size: 1.05rem; border: 0; border-radius: 16px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  .examples { font-size: .9rem; color: #b8cdc2; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .examples button { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); color: #fff; border-radius: 999px;
+    padding: 6px 12px; min-height: 34px; font: inherit; font-size: .86rem; cursor: pointer; }
+  .examples button:hover { background: rgba(255,255,255,.18); }
+  .ctas { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
+  .ctas .btn-ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,.4); }
+  .live { position: absolute; z-index: 2; right: max(5vw, 16px); bottom: 22px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    background: rgba(8, 26, 19, .78); backdrop-filter: blur(6px); color: #e9f1ec; border-radius: 12px; padding: 10px 14px; font-size: .84rem; max-width: calc(100% - 32px); }
+  .live b { color: #fff; font-weight: 650; }
+  .live .dot { width: 11px; height: 11px; }
+
+  /* figures band */
+  .figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin-top: 36px; }
+  .fig .num { font-size: clamp(2.4rem, 4.2vw, 3.6rem); color: #fff; }
+  .fig .num small { font-size: .45em; margin-left: 2px; }
+  .fig.hot .num { color: var(--ipe); }
+  .fig p { color: var(--forest-mute); margin: 10px 0 0; font-size: .95rem; max-width: 30ch; }
+  .fig { border-top: 1px solid rgba(255,255,255,.18); padding-top: 18px; }
+  .note { font-size: .84rem; color: var(--forest-mute); margin-top: 28px; }
+
+  /* problem: two measured paths */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; margin-top: 36px; border-top: 3px solid var(--ink); }
+  .path { padding: 26px 28px 8px 0; }
+  .path + .path { padding-left: 28px; border-left: 1px solid var(--line); }
+  .path .k { font-weight: 650; color: var(--ink-2); }
+  .path .num { font-size: clamp(2.4rem, 5vw, 4rem); margin: 14px 0 6px; }
+  .path.us .num { color: var(--brand); }
+  .path ul { margin: 14px 0 0; padding-left: 18px; color: var(--ink-2); }
+  .path li { margin-bottom: 6px; }
+  .ratio { display: grid; gap: 8px; margin-top: 18px; font-size: .84rem; color: var(--ink-2); }
+  .ratio .bar { height: 14px; border-radius: 4px; }
+
+  /* report showcase */
+  .show { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+  .paper { position: relative; border-radius: 6px; overflow: hidden; box-shadow: 0 30px 60px rgba(0,0,0,.35); transform: rotate(-1.2deg); background: #fff; }
+  .paper img { display: block; width: 100%; }
+  .checks { list-style: none; padding: 0; margin: 22px 0 28px; display: grid; gap: 14px; }
+  .checks li { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; }
+  .checks svg { width: 28px; height: 28px; color: var(--ipe); }
+  .checks b { color: #fff; display: block; }
+
+  /* audiences */
+  .aud { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 36px; border-top: 3px solid var(--ink); }
+  .aud > div { padding: 24px 24px 10px 0; }
+  .aud > div + div { padding-left: 24px; border-left: 1px solid var(--line); }
+  .aud svg { width: 34px; height: 34px; color: var(--brand); margin-bottom: 14px; }
+  .aud a { font-weight: 650; text-decoration: none; }
+  .aud a:hover { text-decoration: underline; }
+
+  /* pipeline */
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 36px; counter-reset: s; }
+  .flow > div { position: relative; padding-top: 58px; }
+  .flow > div::before { counter-increment: s; content: counter(s); position: absolute; top: 0; left: 0; width: 42px; height: 42px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--ipe); color: #1d1600; font: 800 1.1rem var(--display); }
+  .flow > div::after { content: ""; position: absolute; top: 21px; left: 54px; right: -12px; height: 2px; background: var(--line-2); }
+  .flow > div:last-child::after { display: none; }
+
+  /* live proof under the hero CTAs */
+  .proof { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 26px; font-size: .86rem; color: #b8cdc2; }
+  .proof b { color: #fff; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .proof .on { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4fd18b; margin-right: 6px;
+    box-shadow: 0 0 0 4px rgba(79, 209, 139, .18); vertical-align: 1px; }
+
+  /* product demo by audience */
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 30px 0 22px; }
+  .tabs button { font: inherit; font-weight: 650; padding: 10px 16px; min-height: 44px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); }
+  .tabs button[aria-selected="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+  .demo { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: clamp(22px, 4vw, 48px); align-items: start; }
+  .demo h3 { font-size: clamp(1.3rem, 2.2vw, 1.7rem); margin: 0 0 10px; }
+  .demo ul { padding-left: 18px; color: var(--ink-2); margin: 12px 0 20px; } .demo li { margin-bottom: 6px; }
+  .screen { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 60px rgba(8, 26, 19, .12); overflow: hidden; }
+  .screen .bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2);
+    font-size: .8rem; color: var(--ink-3); }
+  .screen .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); }
+  .screen .bar span { margin-left: 8px; font-family: var(--mono, ui-monospace, monospace); }
+  .screen .body { padding: 18px 20px; min-height: 300px; }
+  .screen .row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+  .screen .row:last-child { border-bottom: 0; }
+  .screen .row small { grid-column: 1 / -1; color: var(--ink-2); }
+  .screen code { font-size: 12px; }
+  .screen .meta { font-size: .8rem; color: var(--ink-3); margin-top: 10px; }
+  .hbar { display: grid; grid-template-columns: 150px 1fr 90px; gap: 10px; align-items: center; font-size: .88rem; padding: 7px 0; }
+  .hbar .t { height: 14px; border-radius: 4px; }
+  .hbar .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .bubble { border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; font-size: .92rem; line-height: 1.5; }
+  .bubble.q { background: var(--forest); color: #fff; margin-left: 18%; }
+  .bubble.a { background: var(--surface-2); margin-right: 8%; }
+
+  /* why now: dated obligations */
+  .when { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin-top: 34px; border-top: 3px solid var(--ipe); }
+  .when > div { padding: 20px 22px 6px 0; } .when > div + div { padding-left: 22px; border-left: 1px solid rgba(255,255,255,.14); }
+  .when .d { font: 800 1.5rem var(--display); color: var(--ipe); }
+  .when p { color: var(--forest-mute); font-size: .95rem; }
+
+  /* maker */
+  .maker { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 44px); align-items: start; margin-top: 30px; }
+  .avatar { width: 96px; height: 96px; border-radius: 50%; background: var(--forest); color: var(--ipe); display: grid; place-items: center;
+    font: 800 2rem var(--display); }
+  .maker ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  .maker li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; } .maker li svg { width: 22px; height: 22px; color: var(--brand); }
+
+  @media (max-width: 980px) {
+    .demo, .maker { grid-template-columns: 1fr; }
+    .when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .when > div:nth-child(3) { padding-left: 0; border-left: 0; }
+  }
+  @media (max-width: 980px) {
+    .figs, .aud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .aud > div:nth-child(3) { padding-left: 0; border-left: 0; }
+    .show { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 700px) {
+    .hero { min-height: 0; align-items: end; }
+    .hero .wrap { padding-top: 300px; padding-bottom: 40px; }
+    .live { top: 16px; bottom: auto; left: 16px; right: auto; }
+    .hero::before { background: linear-gradient(180deg, rgba(8,26,19,0) 0%, rgba(8,26,19,.55) 30%, rgba(8,26,19,.95) 52%); }
+    .split, .flow { grid-template-columns: 1fr; }
+    .path + .path { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+    .flow > div::after { display: none; }
+    .aud { grid-template-columns: 1fr; }
+    .aud > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+    .figs { gap: 22px; }
+    .when { grid-template-columns: 1fr; } .when > div + div { padding-left: 0; border-left: 0; border-top: 1px solid rgba(255,255,255,.14); }
+    .hbar { grid-template-columns: 110px 1fr 70px; }
+  }
+</style>
+</head>
+<body data-flush="1">
+<main>
+  <section class="hero">
+    <div id="hero-map" aria-hidden="true" inert></div>
+    <div class="wrap">
+      <div class="copy">
+        <h1>Todo imóvel do CAR, <em>aberto</em> e verificado na hora.</h1>
+        <p class="lead">Parecer pelo Manual de Crédito Rural, embargos, desmatamento, terras indígenas e áreas protegidas de
+          cada imóvel, para bancos, órgãos ambientais e pesquisa. Sem baixar a base do estado.</p>
+        <form class="search" role="search" onsubmit="return false">
+          <span id="sicon"></span>
+          <input class="input" id="q" autocomplete="off" aria-label="Buscar no CAR"
+                 placeholder="Município, código do CAR ou coordenada (lat, lon)">
+        </form>
+        <div class="examples">Experimente
+          <button data-q="Monteiro">Monteiro</button>
+          <button data-q="-7.0856, -38.1510">-7.0856, -38.1510</button>
+          <button data-q="PB-2513968-170797731A29425DB0757353286F52B5">um imóvel com embargo</button></div>
+        <div class="ctas">
+          <a class="btn btn-primary" href="carteira.html">Verificar uma carteira</a>
+          <a class="btn btn-ghost" href="fila.html">Fila de análise</a>
+          <a class="btn btn-ghost" href="mapa.html">Abrir o mapa</a>
+        </div>
+        <div class="proof" id="proof" aria-live="polite">
+          <span><span class="on" aria-hidden="true"></span>Em produção</span>
+          <span><b id="p-n">546 mil</b> imóveis</span>
+          <span><b id="p-uf">5</b> estados</span>
+          <span>atualizado em <b id="p-dia">—</b></span>
+          <span>consulta processada em <b id="p-ms">—</b></span>
+          <span>código aberto</span>
+        </div>
+      </div>
+    </div>
+    <div class="live" id="live">
+      <b>Imóveis reais do CAR em Manaíra (PB)</b>
+      <span><span class="dot" style="background:var(--d-pendente)"></span> embargo</span>
+      <span><span class="dot" style="background:var(--d-regular)"></span> desmatamento após 31/07/2019</span>
+      <span><span class="dot" style="background:#fff"></span> sem registro</span>
+    </div>
+  </section>
+
+  <section class="band dark">
+    <div class="wrap">
+      <div class="eyebrow" style="color:var(--ipe)">Paraíba, hoje</div>
+      <h2 id="fig-title" style="color:#fff;max-width:900px">A regularização ambiental está parada na fila.</h2>
+      <div class="figs" aria-live="polite">
+        <div class="fig hot"><div class="num" id="f-fila">91,1<small>%</small></div><p>dos imóveis ativos ainda aguardam a análise do órgão ambiental</p></div>
+        <div class="fig"><div class="num" id="f-anos">8,0<small> anos</small></div><p>de espera mediana para quem está na fila</p></div>
+        <div class="fig"><div class="num" id="f-simples">45<small>%</small></div><p>da fila é simples o bastante para análise em lote: sem achados, pequenos e sem alerta de qualidade</p></div>
+        <div class="fig"><div class="num" id="f-imp">746</div><p>inscrições na fila com impedimento de crédito: por onde o órgão deveria começar</p></div>
+      </div>
+      <p class="note" id="f-scope">Medido sobre a cópia do Sicar de hoje, cruzada com IBAMA, ICMBio, INPE, FUNAI, INCRA, MMA e SFB.
+        <a href="casos.html" style="color:var(--ipe)">Ver os casos de uso →</a></p>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="eyebrow">Veja funcionando</div>
+      <h2 style="max-width:880px">Um produto para cada um que depende do CAR.</h2>
+      <p class="muted" style="max-width:700px">As respostas abaixo são consultas reais à API, feitas agora pelo seu navegador.</p>
+      <div class="tabs" role="tablist" aria-label="Públicos">
+        <button role="tab" id="t-banco" aria-controls="demo" aria-selected="true">Banco</button>
+        <button role="tab" id="t-gleba" aria-controls="demo" aria-selected="false">Gleba</button>
+        <button role="tab" id="t-orgao" aria-controls="demo" aria-selected="false">Órgão ambiental</button>
+        <button role="tab" id="t-ia" aria-controls="demo" aria-selected="false">Assistente de IA</button>
+      </div>
+      <div class="demo" id="demo" role="tabpanel" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="eyebrow">O problema</div>
+      <h2 style="max-width:880px">Para consultar um imóvel, hoje é preciso baixar o estado inteiro.</h2>
+      <p class="muted" style="max-width:700px">O Sicar entrega os dados por download completo. Medimos o caminho atual para a Paraíba
+        e comparamos com uma consulta no CAR Aberto.</p>
+      <div class="split">
+        <div class="path">
+          <div class="k">Hoje, pelo serviço público do Sicar</div>
+          <div class="num">227 MB · 22 min</div>
+          <div class="muted">para saber de um único imóvel</div>
+          <ul><li>45 requisições de 5.000 registros e 27 falhas do servidor no caminho</li>
+            <li>Cada banco, órgão e pesquisador repete o mesmo download</li></ul>
+        </div>
+        <div class="path us">
+          <div class="k">No CAR Aberto</div>
+          <div class="num">470 bytes · 30 ms</div>
+          <div class="muted">a resposta para “qual imóvel está neste ponto?”</div>
+          <ul><li>Cerca de 480 mil vezes menos dados, sem tocar no Sicar</li>
+            <li>Uma cópia por dia atende todos; mais de 170 consultas por segundo no servidor atual</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band dark">
+    <div class="wrap show">
+      <div class="paper"><img src="assets/relatorio-exemplo.png" width="910" height="797"
+        alt="Relatório de um imóvel em Pombal (PB): mapa do perímetro com área embargada e desmatamento PRODES sobrepostos"></div>
+      <div>
+        <div class="eyebrow">Para o crédito rural</div>
+        <h2 style="color:#fff">Um relatório por imóvel, pronto para o dossiê.</h2>
+        <p class="muted">O analista do banco digita o código do CAR e recebe um PDF com o mapa e as verificações que o
+          Manual de Crédito Rural pede.</p>
+        <ul class="checks">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Embargos do IBAMA e do ICMBio</b>termo, data e área sobreposta ao imóvel</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Desmatamento após 31/07/2019</b>pelo PRODES, ano a ano, o marco do MCR 2-9 item 17</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Situação e qualidade do cadastro</b>fila de análise, retificações, sobreposições e duplicados</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Terras indígenas, quilombos, UCs e florestas públicas</b>FUNAI, INCRA, CNUC e CNFP, com o efeito no crédito</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Parecer e comprovante</b>pelo Manual de Crédito Rural 2-9, com código para auditoria</span></li>
+        </ul>
+        <a class="btn btn-primary" href="relatorio/PB-2513968-170797731A29425DB0757353286F52B5.pdf" target="_blank" rel="noopener">Abrir este relatório</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="eyebrow">Para quem</div>
+      <h2 style="max-width:820px">Uma camada aberta para quem usa o CAR todos os dias.</h2>
+      <p class="lead" style="max-width:820px">Veja os <a href="casos.html">casos de uso com números reais da Paraíba</a>.</p>
+      <div class="aud">
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10 12 4l9 6M5 10v9h14v-9M9 19v-5h6v5"/></svg>
+          <h3>Bancos e cooperativas</h3>
+          <p class="muted">A carteira inteira de uma vez: 10 mil imóveis ou pontos em segundos, com parecer pelo Manual de Crédito Rural e comprovante para auditoria.</p>
+          <a href="carteira.html">Verificar uma carteira →</a></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+          <h3>Órgãos ambientais</h3>
+          <p class="muted">A fila priorizada: o que olhar primeiro, o que pode ir para análise em lote e os vizinhos sobrepostos para notificar juntos.</p>
+          <a href="fila.html">Abrir a fila de análise →</a></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h10M4 18h16"/><circle cx="18" cy="12" r="2"/></svg>
+          <h3>Pesquisa e imprensa</h3>
+          <p class="muted">Recortes em GeoJSON, CSV ou Parquet, camada OGC para o QGIS e um dicionário em linguagem simples.</p>
+          <a href="recorte.html">Baixar um recorte →</a></div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="7" y="7" width="10" height="10" rx="3"/></svg>
+          <h3>Assistentes de IA</h3>
+          <p class="muted">Servidor MCP aberto: Claude, ChatGPT ou modelos livres respondem sobre o CAR em português, com os dados do dia.</p>
+          <a href="dados.html#ia">Conectar um assistente →</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band dark">
+    <div class="wrap">
+      <div class="eyebrow" style="color:var(--ipe)">Por que agora</div>
+      <h2 style="color:#fff;max-width:880px">O crédito rural passa a exigir esta verificação, com data marcada.</h2>
+      <p style="color:var(--forest-mute);max-width:720px">Manual de Crédito Rural, seção 2-9 (Atualização 756, de 15/05/2026): o banco precisa conferir
+        desmatamento após 31/07/2019 em cada imóvel financiado, em etapas pelo tamanho do imóvel.</p>
+      <div class="when">
+        <div><div class="d">04/01/2027</div><p>Imóveis acima de 15 módulos fiscais.</p></div>
+        <div><div class="d">30/06/2027</div><p>Fim da exceção para embargos de até 5% do imóvel.</p></div>
+        <div><div class="d">01/07/2027</div><p>Imóveis de 4 a 15 módulos fiscais.</p></div>
+        <div><div class="d">03/01/2028</div><p>Todos os imóveis, inclusive a agricultura familiar.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band tint">
+    <div class="wrap">
+      <div class="eyebrow">Como funciona</div>
+      <h2 style="max-width:820px">Uma cópia por dia. Todas as consultas fora do Sicar.</h2>
+      <div class="flow">
+        <div><h3>Coleta educada</h3><p class="muted">Uma vez por dia baixamos cada estado do Sicar, com uma única conexão e pausas entre as páginas. Alertas DETER todo dia; embargos, PRODES e áreas protegidas toda semana.</p></div>
+        <div><h3>Cruzamento e índice</h3><p class="muted">Cada imóvel é cruzado com IBAMA, ICMBio, INPE, FUNAI, INCRA, MMA e SFB por interseção geodésica exata, ganha alertas de qualidade e um parecer. Tudo vai para um banco com índice espacial.</p></div>
+        <div><h3>Acesso aberto</h3><p class="muted">Mapa, painel, relatório, API, padrão OGC e MCP. Código aberto: qualquer órgão pode instalar a sua própria cópia.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <div class="eyebrow">Quem faz</div>
+      <h2 style="max-width:880px">Pesquisa aplicada, código aberto, números medidos.</h2>
+      <div class="maker">
+        <div class="avatar" aria-hidden="true">BG</div>
+        <div><h3 style="margin-top:0">Bryan Guevara</h3>
+          <p class="muted">Pós-doutorando na Universidade Federal da Paraíba. Doutor e mestre em Engenharia de Sistemas de Controle,
+            engenheiro mecatrônico. Trabalha com modelagem, otimização numérica e sistemas em tempo real; 11 artigos em periódicos
+            e 21 em congressos internacionais.</p>
+          <p><a href="https://github.com/bryansgue1/car-aberto" rel="noopener">Código no GitHub</a></p></div>
+        <ul>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Código aberto, licença Apache-2.0.</b> Qualquer órgão instala a sua cópia sem pagar licença.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Medido, não estimado.</b> Cada número do site sai dos dados públicos do dia.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Sem dados pessoais.</b> Nenhum CPF, nenhum nome; nada das consultas fica guardado.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.5 3 3 6-6.5"/></svg>
+            <span><b>Feito para os 27 estados.</b> O mesmo código processa cada estado; o Sicar não é tocado pelas consultas.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module">
+import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge } from './assets/app.js?v=20261218j';
+chrome();
+{
+  document.getElementById('sicon').outerHTML = SEARCH_ICON;
+  const q = document.getElementById('q');
+  const go = v => {
+    if (v.tipo === 'ponto') location.href = `mapa.html?lat=${v.lat}&lon=${v.lon}`;
+    else if (v.tipo === 'imovel') location.href = `mapa.html?imovel=${encodeURIComponent(v.cod_imovel)}`;
+    else location.href = `mapa.html?municipio=${encodeURIComponent(v.municipio)}`;
+  };
+  searchBox(q, go);
+  document.querySelectorAll('.examples button').forEach(b => b.onclick = () => {
+    q.value = b.dataset.q; q.dispatchEvent(new Event('input')); q.focus();
+  });
+
+  // Figures for Paraíba: shown at once (measured 18/12/2026), refreshed from the live API.
+  const set = (id, h) => { const e = document.getElementById(id); if (e) e.innerHTML = h; };
+  api('painel', { uf: 'PB', top: 1 }).then(({ resumo: r }) => {
+    set('f-fila', `${fmt(r.pct_na_fila, 1)}<small>%</small>`);
+    set('f-anos', `${fmt(r.anos_mediana_na_fila, 1)}<small> anos</small>`);
+  }).catch(() => {});
+  let fila = null;
+  const filaPB = api('fila', { uf: 'PB', limite: 1 }).then(d => {
+    fila = d.resumo;
+    const total = ['impedimento', 'condicionado', 'atencao', 'simples', 'demais'].reduce((s, k) => s + fila[k].imoveis, 0);
+    set('f-simples', `${fmt(100 * fila.simples.imoveis / total, 0)}<small>%</small>`);
+    set('f-imp', fmt(fila.impedimento.imoveis));
+    return fila;
+  }).catch(() => null);
+
+  // Live proof: size, coverage, freshness and the latency of one real point query.
+  api('saude').then(s => {
+    set('p-n', s.imoveis >= 1e6 ? `${fmt(s.imoveis / 1e6, 1)} mi` : `${fmt(Math.round(s.imoveis / 1e3))} mil`);
+    set('p-uf', fmt(s.ufs.length));
+    if (s.ultimo_registro) set('p-dia', new Date(s.ultimo_registro).toLocaleDateString('pt-BR'));
+  }).catch(() => {});
+  // Server time of a real point query, from its Server-Timing header: the network to the reader is not ours to count.
+  fetch('ponto?lat=-6.7669&lon=-37.8899', { cache: 'no-store' }).then(r => {
+    const dur = /dur=([\d.]+)/.exec(r.headers.get('server-timing') || '');
+    if (dur) set('p-ms', `${fmt(+dur[1], +dur[1] < 10 ? 1 : 0)} ms`);
+  }).catch(() => {});
+
+  // Product demo, one tab per audience; every answer is a live API call.
+  const COR = { impedimento: 'var(--st-bad)', condicionado: 'var(--st-cond)', atencao: 'var(--st-warn)', ok: 'var(--st-ok)',
+                simples: 'var(--st-ok)', demais: 'var(--line-2)' };
+  const tela = (url, corpo) => `<div class="screen"><div class="bar"><i></i><i></i><i></i><span>${esc(url)}</span></div>
+    <div class="body">${corpo}</div></div>`;
+  const post = (p, body) => fetch(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then(r => r.ok ? r.json() : Promise.reject(r.status));
+  const CARTEIRA = ['PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365', 'PB-2512101-9E2E4CCE99D8430E8CCD42281B472454',
+    'PB-2509701-B6858D002FC84A11BE794282132DB7D8', 'PB-2503704-5FA4A20417CB4A8584B76161D94BA4B7',
+    'PB-2513968-170797731A29425DB0757353286F52B5'];
+  const GLEBA = { type: 'Polygon', coordinates: [[[-37.8924, -6.7694], [-37.8874, -6.7694], [-37.8874, -6.7644], [-37.8924, -6.7644], [-37.8924, -6.7694]]] };
+  const curto = t => (t || '').split('; ')[0].split(': ')[0];  // first reason, without the Manual's detail
+  const DEMOS = {
+    banco: {
+      txt: `<h3>A carteira inteira, com parecer de crédito</h3>
+        <p class="muted">O banco envia uma planilha com códigos do CAR ou coordenadas. Cada imóvel volta com o parecer pelo Manual
+          de Crédito Rural, o motivo com o item do Manual, o relatório em PDF e um comprovante para auditoria.</p>
+        <ul><li>Até 10 mil imóveis por envio; 4.733 em 8 segundos</li><li>Excel, CSV ou API; sem cadastro</li>
+          <li>Monitoramento: embargos novos e alertas DETER desde a última verificação</li></ul>
+        <a class="btn btn-primary" href="carteira.html">Verificar uma carteira</a>`,
+      run: async () => {
+        const t0 = performance.now(); const d = await post('lote', { codigos: CARTEIRA }); const ms = performance.now() - t0;
+        return tela('POST /lote', d.resultados.map(r => `<div class="row"><code>${esc(r.cod_imovel.slice(0, 19))}…</code>${paBadge(r.parecer)}
+          <small>${esc(r.municipio)} · ${fmt(r.area_ha, 0)} ha${r.motivos ? ' · ' + esc(curto(r.motivos)) : ''}</small></div>`).join('')
+          + `<div class="meta">${d.n} imóveis verificados em ${fmt(ms)} ms</div>`);
+      } },
+    gleba: {
+      txt: `<h3>A gleba financiada, não só o imóvel</h3>
+        <p class="muted">O Sicor recebe o polígono da gleba. Um CAR limpo não garante uma gleba limpa: ela pode cair fora do imóvel
+          ou justo sobre a parte embargada.</p>
+        <ul><li>KML, GeoJSON ou Shapefile, até 100 glebas</li><li>Embargos, desmatamento e áreas protegidas sobre a própria gleba</li>
+          <li>Quanto da gleba fica fora do CAR</li></ul>
+        <a class="btn btn-primary" href="gleba.html">Verificar uma gleba</a>`,
+      run: async () => {
+        const t0 = performance.now(); const d = await post('gleba', { glebas: [{ geometry: GLEBA }] }); const ms = performance.now() - t0;
+        const r = d.resultados[0];
+        return tela('POST /gleba', `<div class="row"><b>Gleba de ${fmt(r.area_ha, 1)} ha em Pombal (PB)</b>${paBadge(r.parecer)}</div>
+          ${r.motivos.split('; ').map(m => `<div class="row"><span>${esc(m)}</span></div>`).join('')}
+          <div class="row"><span>Fora de imóvel do CAR</span><b>${fmt(r.pct_fora_do_car, 1)}%</b></div>
+          <div class="meta">Verificada em ${fmt(ms)} ms</div>`);
+      } },
+    orgao: {
+      txt: `<h3>A fila de análise, em ordem de prioridade</h3>
+        <p class="muted">O órgão ambiental vê o que olhar primeiro, o que pode ir para análise em lote e os vizinhos sobrepostos para
+          notificar de uma vez, por município, com Excel para dividir entre a equipe.</p>
+        <ul><li>Impedimentos primeiro</li><li>Casos simples para análise em lote</li><li>Duplicados e sobreposições em pares</li></ul>
+        <a class="btn btn-primary" href="fila.html">Abrir a fila de análise</a>`,
+      run: async () => {
+        const f = fila || await filaPB; if (!f) throw 0;
+        const G = [['impedimento', 'Impedimento'], ['condicionado', 'Condicionado'], ['atencao', 'Atenção'], ['simples', 'Simples (em lote)'], ['demais', 'Demais']];
+        const max = Math.max(...G.map(([k]) => f[k].imoveis));
+        return tela('GET /fila?uf=PB', G.map(([k, t]) => `<div class="hbar"><span>${t}</span>
+          <div class="t" style="width:${Math.max(2, 100 * f[k].imoveis / max)}%;background:${COR[k]}"></div><span class="n">${fmt(f[k].imoveis)}</span></div>`).join('')
+          + `<div class="hbar"><span>Pares sobrepostos</span><div class="t" style="width:${Math.min(100, 100 * f.conflitos.pares / max)}%;background:var(--ink-3)"></div>
+            <span class="n">${fmt(f.conflitos.pares)}</span></div><div class="meta">Paraíba, inscrições ativas aguardando análise</div>`);
+      } },
+    ia: {
+      txt: `<h3>Pergunte em português</h3>
+        <p class="muted">O assistente responde com os dados do dia, chamando a própria API; nenhum número vem do modelo. O mesmo acesso
+          está aberto a qualquer assistente pelo protocolo MCP: Claude, ChatGPT ou modelos livres.</p>
+        <ul><li>Imóveis, municípios, fila, embargos, desmatamento, pareceres</li><li>Links para o mapa e o relatório de cada imóvel</li></ul>
+        <button class="btn btn-primary" id="ia-go" type="button">Fazer esta pergunta agora</button>`,
+      run: async () => tela('Assistente CAR Aberto', `<div class="bubble q">Quantos imóveis com impedimento de crédito há em Pedras de Fogo,
+          e quais o órgão deve analisar primeiro?</div>
+        <div class="bubble a">Em <b>Pedras de Fogo (PB)</b>, <b>193 imóveis</b> têm parecer de <b>impedimento</b> ao crédito rural (MCR 2-9),
+          somando 8.462,8 ha. Desses, <b>só 10 estão ativos e aguardando análise</b>. Por onde começar: os maiores, com embargo e
+          desmatamento depois de 31/07/2019. Dois deles têm o mesmo embargo de 20,19 ha e um fica dentro do outro: vale analisá-los juntos.</div>
+        <div class="meta">Resposta real do assistente em 18/12/2026, resumida</div>`) },
+  };
+  let atual = null;
+  const abrir = async k => {
+    atual = k;
+    document.querySelectorAll('.tabs [role=tab]').forEach(b => b.setAttribute('aria-selected', b.id === 't-' + k));
+    const box = document.getElementById('demo');
+    box.innerHTML = `<div>${DEMOS[k].txt}</div><div>${tela('…', '<p class="muted">Consultando a API…</p>')}</div>`;
+    const ia = document.getElementById('ia-go');
+    if (ia) ia.onclick = () => {
+      document.querySelector('.chat-fab')?.click();
+      const q = document.getElementById('chat-q');
+      if (q) { q.value = 'Quantos imóveis com impedimento de crédito há em Pedras de Fogo, e quais o órgão deve analisar primeiro?';
+               q.form.requestSubmit(); }
+    };
+    let html;
+    try { html = await DEMOS[k].run(); } catch { html = tela('—', '<p class="muted">Não foi possível consultar agora.</p>'); }
+    if (atual === k) box.lastElementChild.innerHTML = html;
+  };
+  const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
+  tabs.forEach((b, i) => {
+    b.onclick = () => abrir(b.id.slice(2));
+    b.onkeydown = e => {  // arrow keys move between tabs
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); n.click(); }
+    };
+  });
+  abrir('banco');
+
+  // Hero picture: real CAR records over satellite imagery, coloured by the socio-environmental check.
+  const narrow = matchMedia('(max-width: 700px)').matches;
+  const tiles = location.origin + location.pathname.replace(/[^/]*$/, '') + 'tiles/{z}/{x}/{y}.pbf';
+  const map = new maplibregl.Map({
+    container: 'hero-map', interactive: false, attributionControl: { compact: true },
+    center: narrow ? [-38.19, -7.70] : [-38.29, -7.72], zoom: narrow ? 12.2 : 12.6, maxZoom: 15,
+    style: { version: 8, sources: {
+      sat: { type: 'raster', tileSize: 256, attribution: 'Imagens © Esri, Maxar · Dados: Sicar/SFB, IBAMA, INPE',
+             tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+      imv: { type: 'vector', tiles: [tiles], minzoom: 11, maxzoom: 15 } },
+      layers: [
+        { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-saturation': -0.25, 'raster-brightness-max': 0.85 } },
+        { id: 'fill', type: 'fill', source: 'imv', 'source-layer': 'imoveis',
+          paint: { 'fill-color': ['match', ['get', 'e'], 3, '#f47230', 2, '#338ced', '#ffffff'],
+                   'fill-opacity': ['match', ['get', 'e'], [0, 1], 0.05, 0.6] } },
+        { id: 'line', type: 'line', source: 'imv', 'source-layer': 'imoveis',
+          paint: { 'line-color': ['match', ['get', 'e'], 3, '#ffb08a', 2, '#9cc9ff', '#ffffff'], 'line-width': 1.1,
+                   'line-opacity': ['match', ['get', 'e'], [0, 1], 0.55, 0.95] } }] },
+  });
+}
+</script>
+</body>
+</html>

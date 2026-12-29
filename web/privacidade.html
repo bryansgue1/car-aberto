@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacidade e LGPD — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  main { max-width: 820px; padding-top: 40px; }
+  section { padding: 6px 0 22px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  section:last-of-type { border-bottom: 0; }
+  section p, section li { color: var(--ink-2); }
+  ul { padding-left: 1.2em; margin: 0 0 1em; }
+  li { margin-bottom: 6px; }
+  .card.notice { border-left: 4px solid var(--accent); margin: 18px 0 30px; }
+  .card.notice p { margin: 0; }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Transparência</div>
+  <h1>Privacidade e LGPD</h1>
+  <p class="lead">Como o CAR Aberto trata dados, em linguagem simples.</p>
+</div></header>
+<main class="wrap">
+
+  <div class="card notice"><p><strong>O CAR Aberto não é um serviço oficial.</strong> É um projeto independente e de código
+    aberto, sem vínculo com o Serviço Florestal Brasileiro, o Ibama, o ICMBio, o INPE, o IBGE ou os órgãos ambientais
+    estaduais. As informações oficiais estão nas fontes de origem.</p></div>
+
+  <section>
+    <h2>Que dados publicamos</h2>
+    <p>Somente dados que os órgãos públicos já publicam abertamente:</p>
+    <ul>
+      <li><b>Sicar / Serviço Florestal Brasileiro:</b> código, perímetro, área, município, situação e condição de análise
+        dos imóveis inscritos no CAR.</li>
+      <li><b>Ibama e ICMBio:</b> polígonos das áreas embargadas, publicados pelo Ibama.</li>
+      <li><b>INPE (PRODES e DETER):</b> áreas de desmatamento mapeadas por satélite; o DETER traz alertas quase diários na Amazônia e no Cerrado.</li>
+      <li><b>FUNAI, MMA (CNUC), INCRA e Serviço Florestal Brasileiro (CNFP):</b> limites de terras indígenas, unidades de
+        conservação, territórios quilombolas e florestas públicas.</li>
+      <li><b>IBGE:</b> malhas e códigos dos municípios.</li>
+    </ul>
+    <p>Sobre esses dados calculamos indicadores próprios (alertas de qualidade, cruzamentos, linha do tempo), sempre
+      identificados como cálculo do CAR Aberto.</p>
+  </section>
+
+  <section>
+    <h2>O que deixamos de fora de propósito</h2>
+    <ul>
+      <li>CPF, CNPJ e nome de proprietários, possuidores ou autuados, mesmo quando a fonte oficial os publica.
+        Descartamos esses campos na coleta: eles não ficam armazenados nem aparecem na API, nos arquivos, no relatório
+        PDF ou no assistente.</li>
+      <li>Qualquer dado que não seja necessário para mostrar a situação ambiental do imóvel.</li>
+    </ul>
+    <p>Cada relatório em PDF guarda um comprovante com o que ele dizia (código do imóvel, parecer, motivos e data da base),
+      para que um banco ou auditor confira depois. O comprovante não leva dado pessoal nem identifica quem pediu o relatório.</p>
+  </section>
+
+  <section>
+    <h2>Base legal</h2>
+    <p>A Lei Geral de Proteção de Dados (<a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">Lei
+      nº 13.709/2018</a>) permite tratar dados pessoais cujo acesso é público desde que se respeitem a finalidade, a boa-fé
+      e o interesse público que justificaram sua divulgação (art. 7º, § 3º), e admite o tratamento posterior desses dados
+      para finalidades legítimas e específicas, preservados os direitos do titular (art. 7º, § 7º).</p>
+    <p>O perímetro e o código de um imóvel podem, em alguns casos, ser associados a uma pessoa. Por isso aplicamos o
+      princípio da necessidade (art. 6º, III): publicamos apenas o que serve à finalidade pública que levou à divulgação
+      original, que é a transparência sobre a regularização ambiental dos imóveis rurais (Decreto nº 7.830/2012, art. 3º,
+      V), e excluímos identificadores pessoais.</p>
+  </section>
+
+  <section>
+    <h2>Quem usa o site</h2>
+    <ul>
+      <li>Não há cadastro, conta, login nem chave de acesso.</li>
+      <li>Não usamos cookies, ferramentas de análise de audiência, publicidade ou rastreamento.</li>
+      <li>O servidor guarda registros de acesso mínimos, com o endereço IP, por pouco tempo, apenas para segurança e para
+        limitar o número de requisições.</li>
+      <li>Há limite de requisições por endereço, para que o serviço continue disponível para todos e não sobrecarregue a
+        infraestrutura.</li>
+      <li>O mapa carrega o fundo cartográfico e a imagem de satélite de serviços de terceiros (OpenFreeMap e Esri) e a
+        biblioteca do mapa de uma rede de distribuição (unpkg). Como em qualquer site, esses serviços recebem o endereço IP
+        de quem abre o mapa.</li>
+      <li>As perguntas feitas ao assistente de conversa são usadas para gerar a resposta. Não escreva nelas dados pessoais
+        seus ou de terceiros.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Correções e contato</h2>
+    <p>Se um dado do cadastro estiver errado, a correção é feita na origem: pelo declarante, no Sicar, ou pelo órgão
+      ambiental responsável. A mudança aparece aqui na cópia seguinte.</p>
+    <p>Se o problema for nosso (um cálculo, uma exibição, um dado pessoal que não deveria aparecer), abra uma issue no
+      repositório do projeto. Pedidos sobre dados pessoais têm prioridade.</p>
+  </section>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261218j';
+chrome();
+</script>
+</body>
+</html>

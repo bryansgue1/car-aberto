@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Central de conhecimento — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .layout { display: grid; grid-template-columns: 220px 1fr; gap: 40px; padding-top: 40px; }
+  .toc { position: sticky; top: 86px; align-self: start; display: grid; gap: 4px; font-size: .92rem; }
+  .toc a { color: var(--ink-2); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .toc a:hover { background: var(--surface-2); color: var(--ink); }
+  section { padding: 8px 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 28px; scroll-margin-top: 80px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .card h3 { margin-bottom: .4em; }
+  .card ol { margin: 0; padding-left: 1.2em; color: var(--ink-2); font-size: .94rem; }
+  .card ol li { margin-bottom: 5px; }
+  .card p { color: var(--ink-2); font-size: .94rem; margin-bottom: .6em; }
+  .card p:last-child { margin-bottom: 0; }
+  code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+  details { border-top: 1px solid var(--line); padding: 12px 0; }
+  details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 650; list-style-position: outside; }
+  details[open] summary { color: var(--brand); }
+  details .a { color: var(--ink-2); margin-top: 8px; }
+  details .a p:last-child { margin-bottom: 0; }
+  .norm { display: grid; grid-template-columns: 250px 1fr; gap: 4px 18px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .norm:first-of-type { border-top: 0; }
+  .norm .n { font-weight: 650; }
+  .norm .n a { text-decoration: none; }
+  .norm .n a:hover { text-decoration: underline; }
+  .norm p { margin: 0; color: var(--ink-2); font-size: .94rem; }
+  .pill { border-left: 4px solid var(--brand); }
+  .note { font-size: .88rem; }
+  .search { margin: 4px 0 12px; max-width: 420px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .toc { position: static; display: flex; flex-wrap: wrap; }
+    .norm { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Central de conhecimento</div>
+    <h1>Ajuda, guias e legislação do CAR</h1>
+    <p class="lead">Guias curtos para cada uso, respostas às dúvidas mais comuns e as normas que
+      regem o Cadastro Ambiental Rural, com link para o texto oficial. O CAR Aberto é um projeto independente: nada aqui
+      substitui a orientação do órgão ambiental do seu estado.</p>
+</div></header>
+<main class="wrap layout">
+  <nav class="toc" aria-label="Nesta página">
+    <a href="#guias">Guias rápidos</a><a href="#pilulas">Pílulas</a><a href="#faq">Perguntas frequentes</a>
+    <a href="#legislacao">Legislação</a><a href="#fontes">Fontes oficiais</a>
+  </nav>
+  <div>
+
+    <!-- (a) Guias rápidos -->
+    <section id="guias">
+      <h2>Guias rápidos</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Consultar um imóvel</h3>
+          <ol>
+            <li>Abra o <a href="mapa.html">Mapa</a>.</li>
+            <li>Na busca, digite o código do CAR (ex.: <code>PB-2500205-…</code>), um município ou uma coordenada no formato
+              <code>-7.0856, -38.1510</code>.</li>
+            <li>Clique no imóvel para ver situação, área, alertas de qualidade, cruzamento com embargos e com o PRODES e a
+              linha do tempo do cadastro.</li>
+            <li>Para o expediente, baixe o relatório em PDF: <code>/relatorio/{cod_imovel}.pdf</code>.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Verificar uma carteira de crédito em lote</h3>
+          <ol>
+            <li>Monte uma lista com os códigos do CAR e, se tiver, as coordenadas de cada operação.</li>
+            <li>Envie para <code>POST /lote?formato=csv</code> (até 10.000 entradas por requisição). Exemplo pronto em
+              <a href="dados.html#lote">API e dados</a>.</li>
+            <li>Abra o CSV na planilha: uma linha por entrada, com a situação do cadastro e os alertas.</li>
+            <li>Para cada caso que exigir atenção, gere o relatório PDF do imóvel e confira na fonte oficial.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Baixar um recorte por município</h3>
+          <ol>
+            <li>Use <code>/imoveis?municipio=Sousa&amp;formato=csv</code>. Formatos: json, geojson, csv ou parquet.</li>
+            <li>Filtre se quiser: <code>condicao</code>, <code>tipo</code>, <code>area_min</code>, <code>desde</code>,
+              <code>problema</code>.</li>
+            <li>Cada página traz até 5.000 linhas (<code>limite=5000</code>); para as seguintes, use <code>offset</code>.</li>
+            <li>Para manter uma cópia em dia, peça só o que mudou: <code>/mudancas?desde=AAAA-MM-DD</code>.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Abrir no QGIS</h3>
+          <ol>
+            <li>Camada → Adicionar camada → <b>WFS / OGC API - Features</b>.</li>
+            <li>Nova conexão com a URL <code><span class="origin"></span>/ogc</code>.</li>
+            <li>Escolha a camada <b>imoveis</b> e marque “Requisitar somente feições que se sobrepõem à extensão da
+              visualização”.</li>
+            <li>Aproxime a área de interesse: o QGIS baixa só o que está na tela.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>Perguntar a um assistente de IA (MCP)</h3>
+          <ol>
+            <li>No seu assistente (Claude, ChatGPT ou modelo livre compatível), adicione um conector MCP personalizado.</li>
+            <li>Cole a URL <code>https://mcp.caraberto.org/mcp</code>.</li>
+            <li>Pergunte em português, por exemplo: “Há embargo sobre o imóvel PB-2500205-…?”</li>
+            <li>Confira os números citados na resposta pela API ou pelo mapa antes de usá-los em um documento.</li>
+          </ol>
+          <p class="small" style="margin-top:8px">Sem configurar nada, use o assistente de conversa do próprio site.</p>
+        </div>
+      </div>
+      <p class="muted note" style="margin-top:14px">Vídeos curtos sobre cada guia estão em produção.</p>
+    </section>
+
+    <!-- (d) Pílulas -->
+    <section id="pilulas">
+      <h2>Pílulas de conhecimento</h2>
+      <div class="grid">
+        <div class="card pill"><h3>O CAR é declaratório</h3>
+          <p>Quem preenche o cadastro é o proprietário ou possuidor. Até a análise do órgão estadual, área, limites e
+            vegetação são o que foi declarado, e não um fato verificado.</p></div>
+        <div class="card pill"><h3>Cadastro não é título</h3>
+          <p>A inscrição no CAR não prova propriedade nem posse da terra. Quem precisa disso deve consultar a matrícula no
+            cartório de registro de imóveis.</p></div>
+        <div class="card pill"><h3>Ativo não quer dizer regular</h3>
+          <p>“Ativo” só indica que o cadastro está valendo. Se o imóvel cumpre o Código Florestal, quem diz é a
+            condição da análise, que na maior parte dos casos ainda é “aguardando análise”.</p></div>
+        <div class="card pill"><h3>Cada retificação é uma nova versão</h3>
+          <p>Ao corrigir o cadastro, o Sicar registra uma versão nova com data nova. Por isso a data de criação exibida pode
+            ser bem mais recente que a primeira inscrição.</p></div>
+        <div class="card pill"><h3>Módulo fiscal muda de cidade para cidade</h3>
+          <p>O módulo fiscal é uma unidade de área definida por município. Imóveis de até 4 módulos fiscais têm regras
+            próprias no Código Florestal.</p></div>
+        <div class="card pill"><h3>Alerta não é decisão</h3>
+          <p>Sobreposições e prováveis duplicados são calculados pelo CAR Aberto para indicar onde olhar primeiro. Só o
+            órgão ambiental pode concluir que há irregularidade.</p></div>
+      </div>
+    </section>
+
+    <!-- (b) FAQ -->
+    <section id="faq">
+      <h2>Perguntas frequentes</h2>
+      <div class="search"><span id="sicon"></span><input class="input" id="f" placeholder="Filtrar perguntas" aria-label="Filtrar perguntas"></div>
+
+      <details><summary>O que é o CAR?</summary><div class="a">
+        <p>O Cadastro Ambiental Rural é um registro público eletrônico, nacional e obrigatório para todos os imóveis rurais,
+          criado pelo Código Florestal (Lei nº 12.651/2012, art. 29). Reúne o perímetro do imóvel e a localização de áreas
+          de preservação permanente, reserva legal, vegetação nativa e áreas de uso. O sistema que guarda esses dados é o
+          Sicar, regulamentado pelo Decreto nº 7.830/2012.</p></div></details>
+
+      <details><summary>O que significa cada situação e cada condição?</summary><div class="a">
+        <p>A <b>situação</b> (status) diz se o registro vale: ativo, pendente ou cancelado. A <b>condição</b> diz em que
+          etapa da análise o cadastro está: aguardando análise, em análise, analisado com pendências (o produtor foi
+          notificado), analisado em conformidade, analisado aguardando regularização ambiental ou cancelado.</p>
+        <p>A explicação de cada valor, em linguagem simples, está no <a href="dicionario.html">Dicionário de dados</a>.</p></div></details>
+
+      <details><summary>Por que a maioria dos cadastros está “aguardando análise”?</summary><div class="a">
+        <p>A inscrição é feita pelo próprio declarante, mas a análise cabe ao órgão ambiental de cada estado, que precisa
+          conferir limites, sobreposições e vegetação de cada imóvel e, muitas vezes, notificar e aguardar resposta. O
+          número de cadastros enviados é muito maior que a capacidade de análise, então a fila cresce.</p>
+        <p>No <a href="painel.html">Painel</a> dá para ver a fila do seu município por ano de inscrição e quantos
+          cadastros aguardam resposta a notificação.</p></div></details>
+
+      <details><summary>O CAR prova que o imóvel está regular?</summary><div class="a">
+        <p>Não. A inscrição tem natureza declaratória (Decreto nº 7.830/2012, art. 6º): as informações são de
+          responsabilidade de quem declarou. Também não serve como título de propriedade ou posse (Lei nº 12.651/2012,
+          art. 29, § 2º). Só a condição “analisado, em conformidade” indica que o órgão ambiental conferiu o cadastro, e
+          mesmo ela reflete a data da análise.</p></div></details>
+
+      <details><summary>De onde vêm os dados e com que frequência são atualizados?</summary><div class="a">
+        <p>Dos serviços públicos oficiais: imóveis do Sicar (Serviço Florestal Brasileiro), copiados uma vez por dia;
+          embargos do Ibama e do ICMBio, publicados pelo Ibama; desmatamento do PRODES, do INPE, que é anual; e malhas
+          municipais do IBGE. Cada fonte tem seu próprio ritmo; o CAR Aberto não altera o conteúdo, apenas organiza,
+          cruza e torna a consulta rápida.</p></div></details>
+
+      <details><summary>Os alertas de qualidade são oficiais?</summary><div class="a">
+        <p>Não. Nota de qualidade, sobreposições, prováveis duplicados, imóveis contidos em outros e geometria inválida são
+          calculados pelo CAR Aberto, com métodos descritos no <a href="dicionario.html">Dicionário</a>. Servem para
+          priorizar a verificação, não para concluir que há irregularidade.</p></div></details>
+
+      <details><summary>O que é um “provável cadastro duplicado”?</summary><div class="a">
+        <p>É quando outro cadastro ativo cobre praticamente a mesma terra, com mais de 90% de área em comum. Pode ser uma
+          inscrição repetida, uma venda ou herança cadastrada sem cancelar o cadastro antigo, ou erro de desenho. Só o
+          órgão ambiental pode decidir qual cadastro deve permanecer.</p></div></details>
+
+      <details><summary>O que é um embargo e como ele aparece aqui?</summary><div class="a">
+        <p>O embargo é uma sanção administrativa que proíbe atividades em uma área onde houve infração ambiental, como
+          desmatamento sem autorização (Decreto nº 6.514/2008, art. 3º, VII). Os órgãos ambientais publicam a lista das
+          áreas embargadas (art. 18 do mesmo decreto).</p>
+        <p>O CAR Aberto cruza o desenho de cada imóvel com os polígonos de embargo do Ibama e do ICMBio e mostra a área
+          em comum. É um cruzamento geográfico: um embargo pode atingir só parte do imóvel, ter sido lavrado antes de uma
+          venda ou já ter sido suspenso. Confirme sempre na
+          <a href="https://www.gov.br/ibama/pt-br/servicos/consultas/autuacoes-e-embargos">consulta oficial do Ibama</a>.
+          Não exibimos nome, CPF ou CNPJ do autuado.</p></div></details>
+
+      <details><summary>O que é o marco de 22 de julho de 2008?</summary><div class="a">
+        <p>É a data de corte do Código Florestal. Área rural consolidada é a ocupada antes de 22/07/2008 (Lei nº
+          12.651/2012, art. 3º, IV), e ela tem regras de regularização mais flexíveis. Desmatamento feito depois dessa
+          data, sem autorização, não recebe esse tratamento.</p>
+        <p>O CAR Aberto mostra o desmatamento mapeado pelo PRODES a partir do ano PRODES 2009. O ano PRODES vai de agosto
+          a julho, então o ano 2009 começa em agosto de 2008: é uma aproximação do marco legal, não uma coincidência
+          exata. O INPE mapeia o desmatamento, mas não diz se ele foi autorizado.</p></div></details>
+
+      <details><summary>Para o crédito rural, o que o banco precisa verificar?</summary><div class="a">
+        <p>O Manual de Crédito Rural (MCR, Capítulo 2, Seção 9) proíbe crédito rural, entre outros casos, para
+          empreendimento em imóvel sem inscrição no CAR ou com inscrição cancelada ou suspensa (item 3) e em imóvel com
+          embargo por uso de área desmatada ilegalmente registrado na lista do Ibama (item 10). O item 17 passa a exigir
+          que a instituição verifique supressão de vegetação nativa após 31/07/2019, pela lista do Ministério do Meio
+          Ambiente baseada no PRODES, com início escalonado por tamanho do imóvel a partir de 4/1/2027.</p>
+        <p>O lote e o relatório PDF do CAR Aberto ajudam na triagem, mas a verificação formal deve usar as fontes
+          indicadas no MCR.</p></div></details>
+
+      <details><summary>Por que vocês não mostram CPF, CNPJ ou nome?</summary><div class="a">
+        <p>Porque não é necessário para a finalidade do serviço, que é dar acesso à situação ambiental do imóvel. A Lei
+          Geral de Proteção de Dados manda limitar o tratamento ao mínimo necessário (Lei nº 13.709/2018, art. 6º, III).
+          Mesmo quando a fonte oficial publica esses dados, nós os descartamos. Detalhes em
+          <a href="privacidade.html">Privacidade e LGPD</a>.</p></div></details>
+
+      <details><summary>O que é a linha do tempo do cadastro?</summary><div class="a">
+        <p>É o histórico de um imóvel montado a partir das cópias diárias: quando mudou de condição, quando foi retificado,
+          quando foi cancelado. Ela cobre o período desde que o CAR Aberto começou a copiar os dados daquele estado,
+          completado com a camada histórica do Sicar quando disponível.</p></div></details>
+
+      <details><summary>Como citar os dados?</summary><div class="a">
+        <p>Cite a fonte original e a data da cópia, por exemplo:</p>
+        <p><code>Sicar / Serviço Florestal Brasileiro. Cadastro Ambiental Rural, cópia de AAAA-MM-DD, obtida via CAR
+          Aberto (<span class="origin"></span>). Acesso em: DD/MM/AAAA.</code></p>
+        <p>Para os alertas de qualidade, deixe claro que são indicadores calculados pelo CAR Aberto.</p></div></details>
+
+      <details><summary>Posso instalar uma cópia própria?</summary><div class="a">
+        <p>Sim. O código é aberto, sob licença Apache-2.0, e roda em um único servidor pequeno. Com o repositório em mãos,
+          <code>docker compose up -d</code> sobe a API, o servidor MCP e o atualizador diário. Órgãos estaduais podem usar
+          a mesma estrutura sobre seus próprios dados.</p></div></details>
+
+      <details><summary>Encontrei um erro. Como peço correção?</summary><div class="a">
+        <p>Se o erro está no cadastro (área, limite, situação), a correção é feita pelo declarante ou pelo órgão ambiental
+          no Sicar; o CAR Aberto refletirá a mudança na cópia seguinte. Se o erro é nosso (cálculo, exibição, texto), abra
+          uma issue no repositório do projeto.</p></div></details>
+    </section>
+
+    <!-- (c) Legislação -->
+    <section id="legislacao">
+      <h2>Arcabouço legislativo</h2>
+      <p class="muted">Normas que definem o CAR, o uso dos dados e as checagens do crédito rural. Os links levam ao texto
+        oficial; consulte sempre a versão compilada, que inclui as alterações posteriores.</p>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm">Lei nº 12.651, de 25/05/2012</a></div>
+        <p>Código Florestal. Cria o CAR (art. 29), define áreas de preservação permanente, reserva legal e área rural
+          consolidada antes de 22/07/2008 (art. 3º, IV).</p></div>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/decreto/d7830.htm">Decreto nº 7.830, de 17/10/2012</a></div>
+        <p>Regulamenta o Sicar, o CAR e os Programas de Regularização Ambiental (PRA). Diz que a inscrição tem natureza
+          declaratória (art. 6º) e que o Sicar deve disponibilizar informações públicas (art. 3º, V).</p></div>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2008/decreto/d6514.htm">Decreto nº 6.514, de 22/07/2008</a></div>
+        <p>Infrações e sanções administrativas ao meio ambiente. Prevê o embargo de obra ou atividade (art. 3º, VII) e a
+          divulgação das áreas embargadas (art. 18).</p></div>
+      <div class="norm"><div class="n"><a href="https://www3.bcb.gov.br/mcr">Manual de Crédito Rural, Capítulo 2, Seção 9</a></div>
+        <p>Impedimentos sociais, ambientais e climáticos ao crédito rural: CAR inscrito e não cancelado ou suspenso,
+          embargos da lista do Ibama, verificação de supressão de vegetação pelo PRODES. Redação dada pela Resolução CMN
+          nº 5.193, de 19/12/2024, com alterações posteriores (atualização MCR nº 756, de 15/05/2026).</p></div>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">Lei nº 13.709, de 14/08/2018</a></div>
+        <p>Lei Geral de Proteção de Dados (LGPD). Regula o tratamento de dados pessoais, inclusive os de acesso público
+          (art. 7º, §§ 3º e 7º), e o princípio da necessidade (art. 6º, III).</p></div>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2011/lei/l12527.htm">Lei nº 12.527, de 18/11/2011</a></div>
+        <p>Lei de Acesso à Informação (LAI). Garante o acesso a informações públicas e a divulgação ativa pelos órgãos.</p></div>
+      <div class="norm"><div class="n"><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2016/decreto/d8777.htm">Decreto nº 8.777, de 11/05/2016</a></div>
+        <p>Política de Dados Abertos do Poder Executivo federal: dados públicos em formato aberto e reutilizável.</p></div>
+      <div class="norm"><div class="n"><a href="https://www.gov.br/governodigital/pt-br/infraestrutura-nacional-de-dados/interoperabilidade/padroes-de-interoperabilidade">Padrões de Interoperabilidade (ePING)</a></div>
+        <p>Premissas, políticas e especificações técnicas para a troca de dados no governo. O CAR Aberto usa padrões
+          abertos compatíveis: HTTP/JSON, GeoJSON, CSV e OGC API - Features.</p></div>
+    </section>
+
+    <!-- Fontes oficiais -->
+    <section id="fontes" style="border-bottom:0">
+      <h2>Fontes oficiais</h2>
+      <div class="grid">
+        <div class="card"><h3><a href="https://www.car.gov.br">Sicar (car.gov.br)</a></h3>
+          <p>Sistema oficial do CAR: inscrição, retificação e consulta aos cadastros.</p></div>
+        <div class="card"><h3><a href="https://www.gov.br/florestal/pt-br">Serviço Florestal Brasileiro</a></h3>
+          <p>Órgão federal responsável pela gestão do Sicar e pelas orientações nacionais sobre o CAR.</p></div>
+        <div class="card"><h3><a href="https://terrabrasilis.dpi.inpe.br">TerraBrasilis / PRODES (INPE)</a></h3>
+          <p>Mapeamento anual do desmatamento por satélite e downloads dos dados do PRODES e do DETER.</p></div>
+        <div class="card"><h3><a href="https://www.gov.br/ibama/pt-br/servicos/consultas/autuacoes-e-embargos">Ibama: autuações e embargos</a></h3>
+          <p>Consulta oficial às áreas embargadas e aos autos de infração ambiental.</p></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { chrome, SEARCH_ICON } from './assets/app.js?v=20261218j';
+chrome();
+document.getElementById('sicon').outerHTML = SEARCH_ICON;
+const origin = location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '');
+document.querySelectorAll('.origin').forEach(s => s.textContent = origin);
+document.getElementById('f').oninput = e => {
+  const q = e.target.value.toLowerCase();
+  document.querySelectorAll('#faq details').forEach(d => {
+    const hit = d.textContent.toLowerCase().includes(q);
+    d.style.display = hit ? '' : 'none';
+    if (q.length > 2) d.open = hit;
+  });
+};
+</script>
+</body>
+</html>

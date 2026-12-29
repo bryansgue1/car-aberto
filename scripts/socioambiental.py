@@ -1,0 +1,220 @@
+"""Cross each CAR record with public enforcement and deforestation data.
+
+Sources (all public, fetched politely, one connection, paged):
+  * IBAMA embargoes   pamgia.ibama.gov.br  01_Publicacoes_Bases/adm_embargos_ibama_a
+  * ICMBio embargoes  pamgia.ibama.gov.br  01_Publicacoes_Bases/adm_embargo_icmbio_a
+  * PRODES (INPE)     terrabrasilis.dpi.inpe.br  <biome>:yearly_deforestation
+
+Personal data in the embargo layers (CPF/CNPJ, names) is never downloaded:
+only the term number, date, area and description are kept (LGPD).
+
+PRODES year Y covers August of Y-1 to July of Y. "After 31/07/2019", the
+rural-credit cut-off (Manual de Crédito Rural 2-9, item 17), is year >= 2020
+exactly. The Forest Code mark of 22/07/2008 (Lei 12.651/2012, art. 3) falls
+nine days before PRODES 2009 begins, so year >= 2009 approximates it.
+
+Usage: socioambiental.py <uf> <snap.parquet> <data_dir>
+Writes <data_dir>/embargos/<uf>.parquet, <data_dir>/prodes/<uf>.parquet and
+<data_dir>/socioambiental/<uf>.parquet (one row per cod_imovel with any hit).
+"""
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+import duckdb
+
+ARCGIS = "https://pamgia.ibama.gov.br/server/rest/services/01_Publicacoes_Bases"
+EMBARGOS = {
+    "IBAMA": ("adm_embargos_ibama_a", "uf", ["num_tad", "serie_tad", "dat_embargo", "qtd_area_embargada",
+                                            "des_infracao", "sit_desmatamento", "num_auto_infracao", "des_tipo_bioma"]),
+    "ICMBio": ("adm_embargo_icmbio_a", "uf", ["numero_ai", "serie", "data_auto", "desc_infra", "nome_uc", "tipo_infra"]),
+}
+TERRABRASILIS = "https://terrabrasilis.dpi.inpe.br/geoserver/ows"
+PRODES = ["prodes-caatinga-nb:yearly_deforestation", "prodes-mata-atlantica-nb:yearly_deforestation",
+          "prodes-cerrado-nb:yearly_deforestation", "prodes-pampa-nb:yearly_deforestation",
+          "prodes-pantanal-nb:yearly_deforestation", "prodes-amazon-nb:yearly_deforestation_biome"]
+MARCO_ANO = 2009  # first PRODES year entirely after 22/07/2008
+MCR_ANO = 2020    # first PRODES year entirely after 31/07/2019: the rural-credit cut-off (MCR 2-9, item 17)
+# Thresholds that separate a real hit from boundary noise between independently drawn polygons:
+DESMAT_MIN_HA = 1.0      # PRODES maps clearings from about 1 ha; less inside a record is misalignment
+EMB_MIN_HA = 0.1         # an embargo counts if it overlaps the record by at least 0.1 ha...
+EMB_MIN_FRAC = 0.5       # ...or covers at least half of the embargoed polygon (small embargoes)
+
+
+def curl(url, *extra):
+    r = subprocess.run(["curl", "-s", "-m", "300", "-A", "car-aberto/0.2", *extra, url], capture_output=True)
+    if r.returncode:
+        raise RuntimeError(f"curl exit {r.returncode}")
+    return r.stdout
+
+
+def csv_rows(body):
+    """Data rows of a GeoServer CSV page (GeoServer answers errors in XML, with status 200)."""
+    if body.lstrip().startswith(b"<"):
+        raise RuntimeError(body[:200].decode(errors="replace"))
+    return list(csv.reader(io.StringIO(body.decode())))[1:]
+
+
+def paged(make_url, page, out, prefix, features_of, get=curl, ext="json"):
+    """Fetch pages until a short one; resume from pages on disk; exponential backoff.
+    ext="csv": pages are GeoServer CSV and features_of receives the data rows."""
+    out.mkdir(parents=True, exist_ok=True)
+    parse = json.loads if ext == "json" else csv_rows
+    done = sorted(out.glob(f"{prefix}_*.{ext}"))
+    if done and len(features_of(parse(done[-1].read_bytes()))) < page:
+        return  # complete from an earlier run
+    n = len(done)
+    while True:
+        for attempt in range(8):
+            try:
+                body = get(make_url(n * page))
+                feats = features_of(parse(body))
+                break
+            except (RuntimeError, json.JSONDecodeError, KeyError) as e:
+                wait = min(300, 15 * 2 ** attempt)
+                print(f"{prefix} page {n}: {str(e)[:120]}; retry in {wait}s", flush=True)
+                time.sleep(wait)
+        else:
+            raise SystemExit(f"{prefix}: gave up at page {n}")
+        (out / f"{prefix}_{n:04d}.{ext}").write_bytes(body)
+        print(prefix, n, len(feats), flush=True)
+        if len(feats) < page:
+            return
+        n += 1
+        time.sleep(2)
+
+
+def poligono(expr):
+    """SQL for the polygonal part of a geometry, made valid. Sources mix in lines or points (and
+    GEOS refuses to repair a mixed-dimension collection), and only areas count here."""
+    return f"ST_CollectionExtract(ST_MakeValid(ST_CollectionExtract({expr}, 3)), 3)"
+
+
+def maior_pagina(raw, pat):
+    """read_json reserves twice maximum_object_size per reader: size it to the largest page."""
+    return max((f.stat().st_size for f in Path(raw).glob(pat)), default=0) + (1 << 20)
+
+
+def baixar_embargos(uf, raw):
+    for orgao, (layer, uf_field, fields) in EMBARGOS.items():
+        q = {"where": f"{uf_field}='{uf.upper()}'", "outFields": ",".join(fields), "outSR": "4326",
+             "orderByFields": "objectid", "resultRecordCount": 1000, "f": "geojson"}
+        url = lambda off, q=q, layer=layer: (f"{ARCGIS}/{layer}/FeatureServer/0/query?"
+                                             + urllib.parse.urlencode({**q, "resultOffset": off}))
+        paged(url, 1000, raw, f"emb_{orgao}", lambda d: d["features"])
+
+
+def terrabrasilis_csv(layer, off, count, sort, cql):
+    """TerraBrasilis rounds GeoJSON coordinates to 4 decimals (about 11 m), which collapses small
+    polygons and skews areas; its CSV carries the geometry as full-precision WKT. WFS 1.0.0 keeps
+    longitude/latitude order."""
+    return (f"{TERRABRASILIS}?service=WFS&version=1.0.0&request=GetFeature&typeName={layer}"
+            f"&maxFeatures={count}&startIndex={off}&sortBy={sort}&outputFormat=csv&CQL_FILTER={cql}")
+
+
+def read_csv_wfs(pat):
+    """SQL source over GeoServer CSV pages; layers of different biomes differ in columns."""
+    return (f"read_csv('{pat}', header = true, all_varchar = true, union_by_name = true, "
+            "max_line_size = 200000000, quote = '\"', escape = '\"')")
+
+
+def baixar_prodes(uf, raw):
+    for layer in PRODES:
+        cql = urllib.parse.quote(f"state='{uf.upper()}' AND year>={MARCO_ANO}")
+        url = lambda off, layer=layer: terrabrasilis_csv(layer, off, 5000, "uuid", cql)
+        try:
+            paged(url, 5000, raw, "prodes_" + layer.split(":")[0], lambda rows: rows, ext="csv")
+        except SystemExit as e:  # a biome layer without a 'state' filter must not stop the others
+            print(e, flush=True)
+
+
+def main(uf, snap, data):
+    uf = uf.lower()
+    raw = Path(data) / "raw_socio" / uf
+    baixar_embargos(uf, raw)
+    baixar_prodes(uf, raw)
+
+    con = duckdb.connect()
+    con.execute(f"SET memory_limit = '{os.environ.get('DUCKDB_MEMORY_LIMIT', '75%')}'")
+    con.execute("INSTALL spatial; LOAD spatial; SET geometry_always_xy = true;")
+    con.execute("SET threads = 2")  # each JSON reader reserves twice the largest page up front
+    feats = lambda pat: f"""(SELECT unnest(features, recursive := false) AS f FROM read_json('{raw}/{pat}',
+                             maximum_object_size = {maior_pagina(raw, pat)}, columns = {{'features': 'JSON[]'}}))"""
+    have = lambda pat: any(raw.glob(pat))
+
+    # Embargoes may be points or lines (a notice at a spot): keep them, but split mixed collections.
+    g = "ST_GeomFromGeoJSON(f->'$.geometry')"
+    embargo_geom = f"CASE WHEN ST_GeometryType({g}) = 'GEOMETRYCOLLECTION' THEN {poligono(g)} ELSE ST_MakeValid({g}) END"
+    parts = []
+    if have("emb_IBAMA_*.json"):
+        parts.append(f"""SELECT 'IBAMA' AS orgao, (f->>'$.properties.num_tad') || coalesce('-' || nullif(trim(f->>'$.properties.serie_tad'), ''), '') AS termo,
+               to_timestamp(((f->>'$.properties.dat_embargo'))::BIGINT / 1000)::DATE AS data,
+               (f->>'$.properties.des_infracao') AS descricao, (f->>'$.properties.sit_desmatamento') AS situacao,
+               {embargo_geom} AS geom
+            FROM {feats('emb_IBAMA_*.json')} WHERE (f->'$.geometry') IS NOT NULL AND (f->>'$.geometry') <> 'null'""")
+    if have("emb_ICMBio_*.json"):
+        parts.append(f"""SELECT 'ICMBio', (f->>'$.properties.numero_ai') || coalesce('-' || nullif(trim(f->>'$.properties.serie'), ''), ''),
+               to_timestamp(((f->>'$.properties.data_auto'))::BIGINT / 1000)::DATE,
+               (f->>'$.properties.desc_infra'), (f->>'$.properties.nome_uc'),
+               {embargo_geom}
+            FROM {feats('emb_ICMBio_*.json')} WHERE (f->'$.geometry') IS NOT NULL AND (f->>'$.geometry') <> 'null'""")
+    emb_sql = " UNION ALL ".join(parts) or "SELECT NULL::VARCHAR orgao, NULL::VARCHAR termo, NULL::DATE data, NULL::VARCHAR descricao, NULL::VARCHAR situacao, NULL::GEOMETRY geom WHERE false"
+    con.execute(f"CREATE TABLE emb AS {emb_sql}")
+
+    prodes_sql = (f"""SELECT year::DOUBLE::INTEGER AS ano, source AS fonte, {poligono("ST_GeomFromText(geom)")} AS geom
+                      FROM {read_csv_wfs(f'{raw}/prodes_*.csv')} WHERE geom IS NOT NULL AND geom <> ''"""
+                  if have("prodes_*.csv")
+                  else "SELECT NULL::INTEGER ano, NULL::VARCHAR fonte, NULL::GEOMETRY geom WHERE false")
+    con.execute(f"CREATE TABLE prodes AS {prodes_sql}")
+    for t in ("emb", "prodes"):
+        con.execute(f"COPY (SELECT * EXCLUDE geom, ST_AsWKB(geom) AS geometry FROM {t}) "
+                    f"TO '{data}/{'embargos' if t == 'emb' else 'prodes'}/{uf}.parquet.tmp' (FORMAT parquet)")
+
+    con.execute(f"CREATE TABLE im AS SELECT cod_imovel, {poligono('geom')} AS geom FROM read_parquet('{snap}') WHERE status_imovel <> 'CA'")
+    con.execute(f"""
+        CREATE TABLE e AS
+        WITH x AS (
+            SELECT i.cod_imovel, e.*, ST_Area_Spheroid(ST_Intersection(i.geom, e.geom)) / 1e4 AS ha,
+                   ST_Area_Spheroid(e.geom) / 1e4 AS ha_embargo
+            FROM im i JOIN emb e ON ST_Intersects(i.geom, e.geom))
+        SELECT cod_imovel, list({{'orgao': orgao, 'termo': termo, 'data': data, 'descricao': descricao,
+                                  'sobreposicao_ha': round(ha, 2)}} ORDER BY data DESC) AS embargos
+        FROM x WHERE ha >= {EMB_MIN_HA} OR ha >= {EMB_MIN_FRAC} * ha_embargo
+        GROUP BY 1""")
+    # Deforestation after the 2008 cut-off: exact area of intersection, per PRODES year.
+    con.execute(f"""
+        CREATE TABLE d AS
+        WITH x AS (
+            SELECT i.cod_imovel, p.ano, sum(ST_Area_Spheroid(ST_Intersection(i.geom, p.geom))) / 1e4 AS ha
+            FROM im i JOIN prodes p ON ST_Intersects(i.geom, p.geom)
+            GROUP BY 1, 2)
+        SELECT cod_imovel, round(sum(ha), 2) AS desmat_pos2008_ha,
+               round(CASE WHEN sum(ha) FILTER (WHERE ano >= {MCR_ANO}) >= {DESMAT_MIN_HA}
+                          THEN sum(ha) FILTER (WHERE ano >= {MCR_ANO}) ELSE 0 END, 2) AS desmat_pos2019_ha,
+               max(ano) AS desmat_ultimo_ano,
+               list({{'ano': ano, 'ha': round(ha, 2)}} ORDER BY ano) AS desmat_por_ano
+        FROM x GROUP BY 1 HAVING sum(ha) >= {DESMAT_MIN_HA}""")
+    con.execute(f"""
+        COPY (SELECT coalesce(e.cod_imovel, d.cod_imovel) AS cod_imovel,
+                     coalesce(len(e.embargos), 0) AS embargos_n, e.embargos,
+                     coalesce(d.desmat_pos2008_ha, 0) AS desmat_pos2008_ha,
+                     coalesce(d.desmat_pos2019_ha, 0) AS desmat_pos2019_ha, d.desmat_ultimo_ano, d.desmat_por_ano
+              FROM e FULL OUTER JOIN d USING (cod_imovel))
+        TO '{data}/socioambiental/{uf}.parquet.tmp' (FORMAT parquet)""")
+    print(con.execute(f"""SELECT count(*), sum((embargos_n > 0)::INT), sum((desmat_pos2008_ha > 0)::INT)
+                          FROM read_parquet('{data}/socioambiental/{uf}.parquet.tmp')""").fetchall(), flush=True)
+    for d_ in ("embargos", "prodes", "socioambiental"):
+        os.replace(f"{data}/{d_}/{uf}.parquet.tmp", f"{data}/{d_}/{uf}.parquet")
+
+
+if __name__ == "__main__":
+    uf, snap, data = sys.argv[1:4]
+    for d_ in ("embargos", "prodes", "socioambiental"):
+        Path(data, d_).mkdir(parents=True, exist_ok=True)
+    main(uf, snap, data)

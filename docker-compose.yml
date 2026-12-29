@@ -1,0 +1,26 @@
+services:
+  # Web services listen on 8000 (Dockerfile default); Coolify routes the domains there.
+  api:
+    build: .
+    volumes: [car-data:/data]
+    # ANTHROPIC_API_KEY: enables the /chat assistant; without it /chat answers 503.
+    environment: [DUCKDB_MEMORY_LIMIT=400MB, "ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}"]
+    mem_limit: 1g
+    restart: unless-stopped
+  mcp:
+    build: .
+    command: ["python", "mcp_server/server.py", "--http"]
+    environment: [CAR_API_URL=http://api:8000]
+    mem_limit: 256m
+    restart: unless-stopped
+  atualizador:
+    build: .
+    command: ["sh", "scripts/atualizar.sh"]
+    volumes: [car-data:/data]
+    # SICAR_PROXY: Sicar answers only Brazilian addresses (deploy/proxy-sicar/instalar.sh).
+    # UFS: states kept up to date. Two on this host; all 27 belong on a host with the disk for them.
+    environment: [DUCKDB_MEMORY_LIMIT=1500MB, "SICAR_PROXY=${SICAR_PROXY:-}", "UFS=${UFS:-pb ac}"]
+    mem_limit: 2g
+    restart: unless-stopped
+volumes:
+  car-data:

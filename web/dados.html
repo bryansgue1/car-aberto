@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API e dados — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .layout { display: grid; grid-template-columns: 220px 1fr; gap: 40px; padding-top: 40px; }
+  .toc { position: sticky; top: 86px; align-self: start; display: grid; gap: 4px; font-size: .92rem; }
+  .toc a { color: var(--ink-2); text-decoration: none; padding: 6px 10px; border-radius: 8px; }
+  .toc a:hover { background: var(--surface-2); color: var(--ink); }
+  section { padding: 8px 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 28px; }
+  pre { background: #0f1a14; color: #e3efe7; padding: 16px 18px; border-radius: 12px; overflow-x: auto; line-height: 1.5; position: relative; }
+  pre .c { color: #8fb79c; }
+  .copy { position: absolute; top: 8px; right: 8px; background: #ffffff1a; color: #e3efe7; border: 0; border-radius: 6px; padding: 4px 10px; font: 600 .78rem var(--font); cursor: pointer; }
+  .ep { display: grid; grid-template-columns: 64px 1fr; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .ep:first-of-type { border-top: 0; }
+  .ep .m { font: 700 .74rem ui-monospace, monospace; padding: 3px 0; text-align: center; border-radius: 6px; background: var(--brand-soft); color: var(--brand); align-self: start; }
+  .ep code { font-weight: 600; }
+  .ep p { grid-column: 2; margin: 0; color: var(--ink-2); font-size: .92rem; }
+  ol li { margin-bottom: 6px; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } .toc { position: static; display: flex; flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Para desenvolvedores</div>
+    <h1>API e dados abertos</h1>
+    <p class="lead">Sem cadastro e sem chave. Todas as consultas respondem a partir da cópia diária,
+      sem tocar no Sicar. Documentação interativa completa em <a href="docs">/docs</a>.</p>
+</div></header>
+<main class="wrap layout">
+  <nav class="toc" aria-label="Nesta página">
+    <a href="#api">API</a><a href="#lote">Verificação em lote</a><a href="#qgis">QGIS (OGC)</a>
+    <a href="#ia">Assistentes de IA</a><a href="#mudancas">Mudanças diárias</a><a href="#codigo">Código aberto</a>
+  </nav>
+  <div>
+
+    <section id="api">
+      <h2>Endpoints principais</h2>
+      <div class="ep"><span class="m">GET</span><code>/ponto?lat=&amp;lon=</code><p>Quais imóveis cobrem uma coordenada.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/imovel/{cod_imovel}</code><p>Um imóvel, com geometria (GeoJSON), situação e alertas de qualidade.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/imoveis?municipio=&amp;condicao=&amp;problema=&amp;formato=</code><p>Recorte filtrado em json (até 5.000 por página) ou num arquivo de até 50.000 imóveis: csv, xlsx, parquet, geojson,
+        gpkg (GeoPackage) ou shp (Shapefile em zip), em SIRGAS 2000. Filtros: uf, municipio, condicao, tipo, desde, area_min, area_max,
+        nota_max, problema, perfil. Pela tela: <a href="recorte.html">Baixar recorte</a>.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/painel?municipio=</code><p>Indicadores da fila de análise, retificações, notificados e qualidade.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/estatisticas?por=</code><p>Agregados por condicao, municipio, tipo_imovel, status_imovel, ano ou perfil.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/relatorio/{cod_imovel}.pdf</code><p>Relatório em PDF do imóvel: situação, mapa, embargos, desmatamento após 2008 e após 31/07/2019, qualidade. Para anexar a um dossiê de crédito ou fiscalização.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/linha-do-tempo?municipio=</code><p>Ciclo de vida: inscrições e retificações por mês, imóveis por etapa e movimentos diários (analisados, notificados, novos, cancelados).</p></div>
+      <div class="ep"><span class="m">GET</span><code>/imoveis?mudou_para=analisado&amp;mudou_desde=</code><p>Só imóveis que mudaram de situação num período (padrão: últimos 30 dias): analisado, notificado, cancelado, novo, retificado.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/imoveis?problema=embargo</code><p>Também: <code>desmatamento</code> (PRODES após 2008) e <code>desmatamento_pos2019</code> (marco do crédito rural).</p></div>
+      <div class="ep"><span class="m">POST</span><code>/chat</code><p>Assistente em português sobre os dados (o mesmo do botão “Pergunte ao CAR Aberto”).</p></div>
+      <div class="ep"><span class="m">GET</span><code>/busca?q=</code><p>Busca única: código do CAR, município ou “lat, lon”.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/dicionario</code><p>Significado de cada campo e de cada situação, em linguagem simples.</p></div>
+      <div class="ep"><span class="m">POST</span><code>/gleba</code><p>Até 100 glebas (GeoJSON): em que imóvel do CAR cada uma está, quanto fica fora e o que há sobre ela, com parecer. Pela tela: <a href="gleba.html">Verificar gleba</a>.</p></div>
+      <div class="ep"><span class="m">POST</span><code>/monitor</code><p>Novidades desde uma data numa carteira (até 10 mil códigos): alertas DETER, embargos novos, mudança de situação ou área. Nada da carteira fica guardado. Pela tela: <a href="carteira.html">Verificar carteira</a>.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/fila?municipio=&amp;grupo=</code><p>Fila de análise priorizada para o órgão ambiental: impedimento, condicionado, atencao, simples, demais ou conflitos (pares sobrepostos). Pela tela: <a href="fila.html">Fila de análise</a>.</p></div>
+      <div class="ep"><span class="m">GET</span><code>/comprovante/{codigo}</code><p>O que um relatório em PDF dizia quando foi emitido, pelo código impresso nele, com verificação do hash. Pela tela: <a href="verificar.html">Verificar comprovante</a>.</p></div>
+      <pre><button class="copy">Copiar</button><span class="c"># Qual imóvel está neste ponto?</span>
+curl "<span class="origin"></span>/ponto?lat=-7.0856&amp;lon=-38.1510"
+
+<span class="c"># Imóveis analisados nos últimos 30 dias</span>
+curl "<span class="origin"></span>/imoveis?mudou_para=analisado&amp;formato=csv&amp;limite=5000"
+
+<span class="c"># Imóveis de Sousa aguardando resposta a notificação, em CSV</span>
+curl "<span class="origin"></span>/imoveis?municipio=Sousa&amp;condicao=notificação&amp;formato=csv&amp;limite=5000"</pre>
+    </section>
+
+    <section id="lote">
+      <h2>Verificação em lote</h2>
+      <p class="muted">Até 10.000 códigos e pontos por requisição, na ordem enviada. Cada linha traz um <code>parecer</code>
+        (impedimento, condicionado, atencao, ok, nao_encontrado, pelo Manual de Crédito Rural 2-9) e os <code>motivos</code>, além da situação, embargos e desmatamento.
+        Resposta em JSON, CSV ou Excel (<code>formato=xlsx</code>). Pela tela: <a href="carteira.html">Verificar carteira</a>.</p>
+      <pre><button class="copy">Copiar</button>curl -X POST "<span class="origin"></span>/lote?formato=xlsx" -o carteira.xlsx \
+  -H "content-type: application/json" \
+  -d '{"codigos": ["PB-2500205-2902A102F56E431FA7A97F1997B40B07"],
+       "pontos": [{"lat": -7.0856, "lon": -38.1510, "id": "contrato-42"}]}'</pre>
+      <p class="muted">Relatórios em PDF de até 100 imóveis num ZIP, para o dossiê:</p>
+      <pre><button class="copy">Copiar</button>curl -X POST "<span class="origin"></span>/relatorios.zip" -o relatorios.zip \
+  -H "content-type: application/json" \
+  -d '{"codigos": ["PB-2513968-170797731A29425DB0757353286F52B5"]}'</pre>
+    </section>
+
+    <section id="qgis">
+      <h2>Abrir no QGIS (OGC API - Features)</h2>
+      <ol class="muted">
+        <li>Camada → Adicionar camada → <b>Adicionar camada WFS / OGC API - Features</b>.</li>
+        <li>Nova conexão com a URL <code><span class="origin"></span>/ogc</code>.</li>
+        <li>Conectar, escolher <b>imoveis</b> e marcar “Requisitar somente feições que se sobrepõem à extensão da visualização”.</li>
+      </ol>
+      <p class="muted small">O QGIS só baixa os imóveis da área visível, em vez do estado inteiro.</p>
+    </section>
+
+    <section id="ia">
+      <h2>Assistentes de IA (MCP)</h2>
+      <p class="muted">O CAR Aberto oferece um servidor <a href="https://modelcontextprotocol.io">MCP</a>, o padrão aberto para conectar
+        assistentes a fontes de dados. Funciona com Claude, ChatGPT e modelos livres.</p>
+      <pre><button class="copy">Copiar</button><span class="mcp"></span></pre>
+      <p class="muted small">No Claude: Configurações → Conectores → Adicionar conector personalizado → cole a URL acima.
+        Depois pergunte, por exemplo: “Quantos imóveis de Monteiro estão na fila e há quanto tempo?”</p>
+    </section>
+
+    <section id="mudancas">
+      <h2>Mudanças diárias</h2>
+      <p class="muted">Quem mantém uma cópia local não precisa baixar tudo de novo: peça só o que mudou desde uma data.</p>
+      <pre><button class="copy">Copiar</button>curl "<span class="origin"></span>/mudancas?uf=PB&amp;desde=2026-12-01"</pre>
+    </section>
+
+    <section id="codigo" style="border-bottom:0">
+      <h2>Código aberto</h2>
+      <p class="muted">Licença Apache-2.0. Qualquer órgão pode instalar a própria cópia, sem licenças nem dependência de fornecedor.
+        A coleta, o processamento e a API rodam em um único servidor pequeno.</p>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261218j';
+chrome();
+const origin = location.origin + location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '');
+document.querySelectorAll('.origin').forEach(s => s.textContent = origin);
+const mcpHost = location.hostname === 'caraberto.org' ? 'https://mcp.caraberto.org/mcp' : `${origin}  (MCP: mcp.<seu domínio>/mcp)`;
+document.querySelectorAll('.mcp').forEach(s => s.textContent = mcpHost);
+document.querySelectorAll('.copy').forEach(b => b.onclick = () => {
+  const t = b.parentElement.innerText.replace(/^Copiar\s*/, '').split('\n').filter(l => !l.startsWith('#')).join('\n').trim();
+  navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1500); });
+});
+</script>
+</body>
+</html>

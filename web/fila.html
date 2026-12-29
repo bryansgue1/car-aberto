@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fila de análise — CAR Aberto</title>
+<meta name="description" content="Para órgãos ambientais: a fila de cadastros aguardando análise separada por prioridade, os casos simples para análise em lote e os conflitos entre vizinhos.">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .work { padding-top: 32px; padding-bottom: 60px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 26px; }
+  .bar label { display: flex; flex-direction: column; gap: 6px; font-size: .9rem; color: var(--ink-2); flex: 0 1 320px; }
+  .sum { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 3px solid var(--ink); }
+  .sum button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 16px 12px 14px 0;
+    cursor: pointer; font: inherit; color: var(--ink); }
+  .sum button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--ink); }
+  .sum .t { font-weight: 650; font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; }
+  .sum .num { font-size: clamp(1.6rem, 2.5vw, 2.2rem); display: block; margin-top: 6px; }
+  .sum small { display: block; color: var(--ink-2); font-size: .8rem; margin-top: 4px; line-height: 1.35; }
+  .t.simples { color: var(--st-ok); } .t.demais, .t.conflitos { color: var(--ink-2); }
+  .head { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; margin: 26px 0 12px; }
+  .head h2 { margin: 0; font-size: 1.35rem; } .head .sp { flex: 1; }
+  .res td, .res th { vertical-align: top; text-align: left; } .res td.n, .res th.n { text-align: right; white-space: nowrap; }
+  .res code { font-size: 11.5px; word-break: break-all; } .res .mot { color: var(--ink-2); font-size: .86rem; min-width: 260px; }
+  .res .act a { white-space: nowrap; margin-right: 10px; font-size: .86rem; }
+  .crit { margin-top: 30px; font-size: .9rem; color: var(--ink-2); } .crit li { margin-bottom: 6px; }
+  @media (max-width: 1000px) { .sum { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Para órgãos ambientais</div>
+  <h1>Por onde começar a fila de análise.</h1>
+  <p class="lead">Os cadastros aguardando análise, separados pelo que pesa no crédito rural e no meio ambiente, os casos
+    simples que podem ir para análise em lote e os imóveis sobrepostos que convém notificar juntos.</p>
+</div></header>
+<main class="wrap work">
+  <form class="bar" id="f">
+    <label>Estado <select class="input" id="uf"></select></label>
+    <label>Município <input class="input" id="municipio" list="muns" placeholder="Todos os municípios" autocomplete="off"></label>
+    <button class="btn btn-primary">Atualizar</button>
+    <datalist id="muns"></datalist>
+  </form>
+  <div class="sum" id="sum" aria-live="polite"></div>
+  <div id="out"></div>
+  <ul class="crit">
+    <li><b>Impedimento, condicionado e atenção</b> seguem o mesmo parecer da verificação de carteira (Manual de Crédito Rural,
+      seção 2-9), ordenados pela maior área.</li>
+    <li><b>Simples</b>: nada encontrado nas fontes consultadas, até 4 módulos fiscais e sem alerta de qualidade no cadastro.
+      Candidatos a análise em lote ou dinamizada, em ordem de inscrição.</li>
+    <li><b>Conflitos</b>: pares de imóveis ativos que se sobrepõem em pelo menos 1% do menor, com um deles na fila. Duplicados
+      primeiro, depois a maior área sobreposta.</li>
+  </ul>
+</main>
+<script type="module">
+import { chrome, fmt, esc, api, PARECER, paBadge, ufSelect } from './assets/app.js?v=20261218j';
+chrome();
+const $ = id => document.getElementById(id);
+const GRUPOS = {
+  impedimento: [paBadge('impedimento'), 'Embargo, terra indígena homologada, CAR suspenso: vedado o crédito'],
+  condicionado: [paBadge('condicionado'), 'Desmatamento após 2019 ou unidade de conservação'],
+  atencao: [paBadge('atencao'), 'Desmatamento 2008–2019, duplicado, terra em demarcação'],
+  simples: ['<span class="t simples">Simples</span>', 'Nada encontrado, até 4 módulos, sem alerta'],
+  demais: ['<span class="t demais">Demais</span>', 'Nada encontrado, maiores ou com alerta de qualidade'],
+  conflitos: ['<span class="t conflitos">Conflitos</span>', 'Pares sobrepostos com um deles na fila'],
+};
+let grupo = new URLSearchParams(location.search).get('grupo') || 'impedimento';
+$('municipio').value = new URLSearchParams(location.search).get('municipio') || '';
+const municipios = uf => api('estatisticas', { uf, por: 'municipio' }).then(d => {
+  $('muns').innerHTML = d.grupos.map(g => `<option value="${esc(g.grupo)}">`).join('');
+}).catch(() => {});
+
+const link = (g, formato) => 'fila?' + new URLSearchParams(Object.entries({ uf: $('uf').value, municipio: $('municipio').value, grupo: g,
+  formato, limite: formato ? 50000 : 200 }).filter(([, v]) => v));
+const imovel = c => `<a href="mapa.html?imovel=${encodeURIComponent(c)}"><code>${esc(c)}</code></a>`;
+
+async function carregar() {
+  const mun = $('municipio').value;
+  history.replaceState(null, '', '?' + new URLSearchParams(Object.entries({ uf: $('uf').value, municipio: mun, grupo }).filter(([, v]) => v)));
+  $('out').innerHTML = '<p class="muted" style="margin-top:20px">Carregando…</p>';
+  let d;
+  try { d = await (await fetch(link(grupo))).json(); } catch { $('out').innerHTML = '<p>Sem conexão com a API.</p>'; return; }
+  const r = d.resumo, total = Object.keys(GRUPOS).filter(g => g !== 'conflitos').reduce((s, g) => s + r[g].imoveis, 0);
+  $('sum').innerHTML = Object.entries(GRUPOS).map(([g, [t, desc]]) => {
+    const n = g === 'conflitos' ? r.conflitos.pares : r[g].imoveis;
+    const extra = g === 'conflitos' ? `${fmt(r.conflitos.area_ha)} ha sobrepostos`
+      : `${total ? fmt(100 * n / total, n && 100 * n / total < 1 ? 1 : 0) : 0}% da fila · ${fmt(r[g].area_ha)} ha`;
+    return `<button type="button" data-g="${g}" aria-pressed="${g === grupo}"><span class="t">${t}</span>
+      <span class="num">${fmt(n)}</span><small>${esc(desc)}</small><small>${extra}</small></button>`;
+  }).join('');
+  document.querySelectorAll('#sum button').forEach(b => b.onclick = () => { grupo = b.dataset.g; carregar(); });
+
+  const lista = d.imoveis || d.pares || [];
+  const titulo = grupo === 'conflitos' ? `${fmt(r.conflitos.pares)} pares sobrepostos` :
+    `${fmt(r[grupo].imoveis)} imóveis aguardando análise · ${GRUPOS[grupo][1]}`;
+  const corpo = grupo === 'conflitos'
+    ? `<thead><tr><th>Tipo</th><th class="n">Sobreposição</th><th>Imóvel A</th><th>Imóvel B</th><th>Município</th></tr></thead><tbody>
+      ${lista.map(p => `<tr><td>${esc(p.tipo)}</td><td class="n">${fmt(p.sobreposicao_ha, 1)} ha</td>
+        <td>${imovel(p.cod_a)}<br><small class="muted">${esc(p.condicao_a)} · ${fmt(p.pct_a, 1)}% dele</small></td>
+        <td>${imovel(p.cod_b)}<br><small class="muted">${esc(p.condicao_b)} · ${fmt(p.pct_b, 1)}% dele</small></td>
+        <td>${esc(p.municipio)}</td></tr>`).join('')}</tbody>`
+    : `<thead><tr><th>Imóvel</th><th>Parecer e motivos</th><th class="n">Área</th><th class="n">Na fila</th><th></th></tr></thead><tbody>
+      ${lista.map(i => `<tr><td>${imovel(i.cod_imovel)}<br><small class="muted">${esc(i.municipio)}/${esc(i.uf)}</small></td>
+        <td class="mot">${PARECER[i.parecer] ? paBadge(i.parecer) : ''}<br>${esc(i.motivos || 'Nada encontrado nas fontes consultadas.')}</td>
+        <td class="n">${fmt(i.area_ha, 1)} ha<br><small class="muted">${fmt(i.modulos_fiscais, 1)} MF</small></td>
+        <td class="n">${fmt(i.anos_na_fila, 1)} anos</td>
+        <td class="act"><a href="relatorio/${encodeURIComponent(i.cod_imovel)}.pdf">PDF</a></td></tr>`).join('')}</tbody>`;
+  $('out').innerHTML = `<div class="head"><h2>${titulo}</h2><span class="sp"></span>
+      <a class="btn btn-ghost btn-sm" href="${link(grupo, 'xlsx')}">Baixar Excel</a>
+      <a class="btn btn-ghost btn-sm" href="${link(grupo, 'csv')}">CSV</a></div>
+    ${lista.length ? `<div class="tbl"><table class="res">${corpo}</table></div>
+      <p class="small muted">Mostrando ${fmt(lista.length)}. O arquivo traz até 50 mil linhas; a API dá o mesmo:
+      <code>GET /fila?uf=${$('uf').value}&amp;grupo=${grupo}</code>.</p>` : '<p class="muted">Nenhum caso neste grupo.</p>'}`;
+}
+$('f').onsubmit = e => { e.preventDefault(); carregar(); };
+ufSelect($('uf'), uf => { $('municipio').value = ''; municipios(uf); carregar(); }).then(uf => { municipios(uf); carregar(); });
+</script>
+</body>
+</html>

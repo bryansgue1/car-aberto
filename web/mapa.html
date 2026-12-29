@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa — CAR Aberto</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  .app { flex: 1; position: relative; min-height: 0; }
+  #map { position: absolute; inset: 0; }
+  /* floating panel over a full-bleed map */
+  .side { position: absolute; z-index: 10; top: 16px; left: 16px; bottom: 16px; width: 400px; overflow-y: auto;
+    background: var(--surface); border-radius: 20px; box-shadow: 0 20px 50px rgba(8, 26, 19, .28); padding: 20px;
+    display: flex; flex-direction: column; gap: 18px; }
+  .side .search .input { min-height: 50px; background: var(--surface-2); border-color: transparent; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--surface-2); border-radius: 12px; padding: 4px; }
+  .seg button { border: 0; background: none; min-height: 38px; padding: 6px 8px; border-radius: 9px; font: 600 .88rem var(--font); color: var(--ink-2); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--forest); color: #fff; }
+  .legend { display: grid; gap: 6px; font-size: .86rem; }
+  .legend .it { display: flex; align-items: center; gap: 8px; }
+  .legend .it .n { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .ramp { display: flex; height: 10px; border-radius: 5px; overflow: hidden; }
+  .ramp span { flex: 1; }
+  .ramp-l { display: flex; justify-content: space-between; font-size: .76rem; color: var(--ink-3); margin-top: 4px; }
+  .label { font-size: .86rem; font-weight: 700; color: var(--ink); margin-bottom: 10px; }
+  .hint { font-size: .92rem; color: var(--ink-2); background: var(--surface-2); border-radius: 14px; padding: 14px 16px; }
+  .info.card { border: 0; padding: 0; border-top: 3px solid var(--forest); border-radius: 0; padding-top: 16px; }
+  .info h3 { margin: 10px 0 4px; font: 800 1.6rem/1.1 var(--display); font-stretch: 108%; }
+  .info .code { font-family: ui-monospace, monospace; font-size: .78rem; color: var(--ink-2); word-break: break-all; }
+  .kv { display: grid; grid-template-columns: 128px 1fr; gap: 6px 10px; font-size: .88rem; margin: 12px 0; }
+  .kv dt { color: var(--ink-2); } .kv dd { margin: 0; }
+  .flags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .flag { font-size: .78rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink); background: var(--surface); }
+  .flag.warn { border-color: color-mix(in srgb, var(--d-pendente) 55%, var(--line)); color: var(--ink); background: color-mix(in srgb, var(--d-pendente) 10%, var(--surface)); }
+  .flag.ok { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); color: var(--brand); }
+  .score { display: flex; align-items: center; gap: 10px; }
+  .score .bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .score .bar span { display: block; height: 100%; background: var(--brand); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .zoomhint { position: absolute; z-index: 5; left: calc(50% + 208px); top: 16px; transform: translateX(-50%); background: var(--forest);
+    box-shadow: var(--shadow); border-radius: 999px; padding: 8px 16px; font-size: .88rem; color: #fff; white-space: nowrap; }
+  .basemap { position: absolute; z-index: 5; right: 56px; top: 10px; box-shadow: var(--shadow); background: var(--surface); }
+  .tip { position: absolute; z-index: 6; pointer-events: none; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; box-shadow: var(--shadow); padding: 9px 12px; font-size: .84rem; min-width: 190px; display: none; }
+  .tip b { display: block; margin-bottom: 2px; }
+  .tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--ink-2); }
+  .tip .r span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
+  @media (max-width: 860px) {
+    body { overflow: auto; } .app { display: flex; flex-direction: column; }
+    #map { position: relative; height: 58vh; flex: none; order: -1; }
+    .side { position: static; width: auto; border-radius: 0; box-shadow: none; overflow: visible; }
+    .zoomhint { left: 50%; top: auto; bottom: 14px; }
+  }
+</style>
+</head>
+<body data-nofooter="1">
+<div class="app">
+  <aside class="side">
+    <form class="search" role="search" onsubmit="return false">
+      <span id="sicon"></span>
+      <input class="input" id="q" autocomplete="off" aria-label="Buscar" placeholder="Município, código do CAR ou lat, lon">
+    </form>
+
+    <div>
+      <div class="label">Colorir imóveis por</div>
+      <div class="seg" role="group" aria-label="Modo do mapa">
+        <button id="m-sit" aria-pressed="true">Situação</button>
+        <button id="m-qual" aria-pressed="false">Qualidade</button>
+        <button id="m-soc" aria-pressed="false">Socioambiental</button>
+      </div>
+    </div>
+
+    <div id="legend"></div>
+    <div id="info"><div class="hint">Aproxime o mapa para ver os imóveis, ou clique num município. Clique num imóvel para ver os detalhes.</div></div>
+  </aside>
+  <main id="map" aria-label="Mapa do CAR">
+    <div class="zoomhint" id="zh">Visão por município · aproxime para ver os imóveis</div>
+    <div class="basemap seg" role="group" aria-label="Fundo do mapa" style="width:180px">
+      <button id="b-map" aria-pressed="true">Mapa</button><button id="b-sat" aria-pressed="false">Satélite</button>
+    </div>
+    <div class="tip" id="tip"></div>
+  </main>
+</div>
+<script type="module">
+import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge } from './assets/app.js?v=20261218j';
+chrome();
+document.getElementById('sicon').outerHTML = SEARCH_ICON;
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const MINZ = 11;
+
+// Situation classes (codes from the tile property 's'), coloured with the validated slots;
+// the queue (91%) is neutral so the exceptions stand out.
+const SIT = [
+  { k: [0, 1], t: 'Na fila ou em análise', c: css('--d-fila') },
+  { k: [2, 4], t: 'Pendência: aguarda o produtor ou a regularização', c: css('--d-pendente') },
+  { k: [3], t: 'Analisado e regular', c: css('--d-regular') },
+  { k: [5], t: 'Cancelado', c: css('--d-cancel') },
+];
+const QUAL = [
+  { k: [3], t: 'Provável cadastro duplicado', c: css('--d-regular') },
+  { k: [2], t: 'Dentro de outro imóvel ativo', c: css('--d-pendente') },
+  { k: [1], t: 'Sobreposição parcial (≥ 10%)', c: css('--d-slot3') },
+  { k: [4], t: 'Geometria inválida', c: css('--d-cancel') },
+  { k: [0], t: 'Sem alerta', c: css('--d-fila') },
+];
+const SOC = [
+  { k: [3], t: 'Embargo IBAMA/ICMBio sobreposto', c: css('--d-pendente') },
+  { k: [2], t: 'Desmatamento após 31/07/2019 (≥ 1 ha): marco do crédito rural', c: css('--d-regular') },
+  { k: [1], t: 'Desmatamento só entre 2008 e 2019', c: css('--seq-2') },
+  { k: [0], t: 'Sem registro', c: css('--d-fila') },
+];
+const LISTS = { sit: SIT, qual: QUAL, soc: SOC }, PROP = { sit: 's', qual: 'p', soc: 'e' };
+const SEQ = ['--seq-1', '--seq-2', '--seq-3', '--seq-4', '--seq-5'].map(css);
+const SEQ_BREAKS = [3, 6, 10, 20];  // % analisado
+let mode = 'sit', base = 'map';
+
+const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const map = new maplibregl.Map({
+  container: 'map', center: [-36.7, -7.15], zoom: 7, minZoom: 4, maxZoom: 18,
+  style: 'https://tiles.openfreemap.org/styles/positron',
+  attributionControl: { compact: true, customAttribution: 'Dados: Sicar/SFB, IBAMA, ICMBio, INPE, IBGE' },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+// The floating panel covers the left of the map: centre and fit the data in the visible part.
+const side = matchMedia('(min-width: 861px)');
+const pad = () => map.setPadding({ left: side.matches ? 432 : 0, top: 0, right: 0, bottom: 0 });
+pad(); side.addEventListener('change', pad);
+map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-right');
+
+function sitExpr(list) {
+  return ['match', ['get', PROP[mode]], ...list.flatMap(x => [x.k, x.c]), css('--d-fila')];
+  // (a match label may be an array of values: one colour per legend entry)
+}
+function legend() {
+  const list = LISTS[mode];
+  $('legend').innerHTML = `
+    <div class="label">Imóveis (zoom ≥ ${MINZ})</div>
+    <div class="legend">${list.map(x => `<div class="it"><span class="dot" style="background:${x.c}"></span>${esc(x.t)}</div>`).join('')}</div>
+    <div class="label" style="margin-top:16px">Municípios: % de imóveis já analisados</div>
+    <div class="ramp">${SEQ.map(c => `<span style="background:${c}"></span>`).join('')}</div>
+    <div class="ramp-l"><span>0%</span>${SEQ_BREAKS.map(b => `<span>${b}%</span>`).join('')}<span>+</span></div>`;
+}
+
+map.on('load', async () => {
+  // Data goes under the basemap's labels so place names stay readable.
+  const below = map.getStyle().layers.find(l => l.type === 'symbol')?.id;
+  const add = l => map.addLayer(l, below);
+  map.addSource('sat', { type: 'raster', tiles: [SAT], tileSize: 256, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' });
+  add({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } });
+  map.addSource('mun', { type: 'geojson', data: 'municipios.geojson', promoteId: 'cod' });
+  map.addSource('imv', { type: 'vector', tiles: [location.origin + location.pathname.replace(/[^/]*$/, '') + 'tiles/{z}/{x}/{y}.pbf'],
+                         minzoom: MINZ, maxzoom: 15 });
+  map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const pct = ['coalesce', ['get', 'pct_analisado'], 0];
+  add({ id: 'mun-fill', type: 'fill', source: 'mun', maxzoom: MINZ + 0.5,
+    paint: { 'fill-color': ['step', pct, SEQ[0], SEQ_BREAKS[0], SEQ[1], SEQ_BREAKS[1], SEQ[2], SEQ_BREAKS[2], SEQ[3], SEQ_BREAKS[3], SEQ[4]],
+             'fill-opacity': ['interpolate', ['linear'], ['zoom'], 6, 0.82, MINZ, 0.35, MINZ + 0.5, 0] } });
+  add({ id: 'mun-line', type: 'line', source: 'mun',
+    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 12, 2],
+             'line-opacity': ['interpolate', ['linear'], ['zoom'], MINZ, 1, MINZ + 1, 0.6] } });
+  add({ id: 'mun-hover', type: 'line', source: 'mun',
+    paint: { 'line-color': css('--ink'), 'line-width': 2, 'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 1, 0] } });
+  add({ id: 'imv-fill', type: 'fill', source: 'imv', 'source-layer': 'imoveis', minzoom: MINZ,
+    paint: { 'fill-color': sitExpr(SIT), 'fill-opacity': 0.72 } });
+  add({ id: 'imv-line', type: 'line', source: 'imv', 'source-layer': 'imoveis', minzoom: MINZ,
+    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.3, 15, 1.4] } });
+  // Embargo and PRODES polygons clipped to the selected record (same as in its PDF report).
+  map.addSource('ovl', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const OVC = ['match', ['get', 'tipo'], 'embargo', css('--d-pendente'), css('--d-slot3')];
+  map.addLayer({ id: 'ovl-fill', type: 'fill', source: 'ovl', paint: { 'fill-color': OVC, 'fill-opacity': 0.5 } });
+  map.addLayer({ id: 'ovl-line', type: 'line', source: 'ovl', paint: { 'line-color': OVC, 'line-width': 1.5 } });
+  map.addLayer({ id: 'sel-halo', type: 'line', source: 'sel', paint: { 'line-color': '#ffffff', 'line-width': 6 } });
+  map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', paint: { 'line-color': css('--ink'), 'line-width': 2.5 } });
+  legend();
+  const u = new URLSearchParams(location.search);
+  if (![...u.keys()].length)  // initial view: Paraíba, the state the site's figures describe; zoom out for the others
+    map.fitBounds([[-38.77, -8.31], [-34.79, -6.02]], { padding: 30, duration: 0 });
+  await applyUrl();
+});
+
+// basemap toggle
+function setBase(k) {
+  $('b-map').setAttribute('aria-pressed', k === 'map'); $('b-sat').setAttribute('aria-pressed', k === 'sat');
+  map.setLayoutProperty('sat', 'visibility', k === 'sat' ? 'visible' : 'none');
+  // Over imagery the plain records go nearly transparent so the ground shows; flagged ones stay solid.
+  map.setPaintProperty('imv-fill', 'fill-opacity', k === 'sat'
+    ? ['match', ['get', PROP[mode]], mode === 'sit' ? [0, 1] : [0], 0.08, 0.7] : 0.72);
+  map.setPaintProperty('mun-fill', 'fill-opacity', k === 'sat'
+    ? ['interpolate', ['linear'], ['zoom'], 6, 0.6, MINZ, 0.15, MINZ + 0.5, 0]
+    : ['interpolate', ['linear'], ['zoom'], 6, 0.82, MINZ, 0.35, MINZ + 0.5, 0]);
+  base = k;
+}
+$('b-map').onclick = () => setBase('map'); $('b-sat').onclick = () => setBase('sat');
+
+// mode toggle
+function setMode(m) {
+  mode = m;
+  for (const k of ['sit', 'qual', 'soc']) $('m-' + k).setAttribute('aria-pressed', m === k);
+  map.setPaintProperty('imv-fill', 'fill-color', sitExpr(LISTS[m]));
+  setBase(base);
+  legend();
+}
+for (const k of ['sit', 'qual', 'soc']) $('m-' + k).onclick = () => setMode(k);
+
+// zoom hint
+const zh = () => { $('zh').style.display = map.getZoom() < MINZ ? '' : 'none'; };
+map.on('zoomend', zh);
+
+// hover tooltip on municipalities
+let hovered = null;
+const tip = $('tip');
+map.on('mousemove', 'mun-fill', e => {
+  const f = e.features[0];
+  if (!f || map.getZoom() >= MINZ) { tip.style.display = 'none'; return; }
+  if (hovered !== null) map.setFeatureState({ source: 'mun', id: hovered }, { hover: false });
+  hovered = f.id; map.setFeatureState({ source: 'mun', id: hovered }, { hover: true });
+  const p = f.properties;
+  tip.innerHTML = `<b>${esc(p.nome)}</b>
+    <div class="r"><span>Imóveis</span><span>${fmt(p.imoveis)}</span></div>
+    <div class="r"><span>Já analisados</span><span>${fmt(p.pct_analisado, 1)}%</span></div>
+    <div class="r"><span>Anos na fila (mediana)</span><span>${fmt(p.anos_fila, 1)}</span></div>
+    <div class="r"><span>Notificados</span><span>${fmt(p.notificados)}</span></div>`;
+  tip.style.display = 'block'; tip.style.left = (e.point.x + 14) + 'px'; tip.style.top = (e.point.y + 14) + 'px';
+  map.getCanvas().style.cursor = 'pointer';
+});
+map.on('mouseleave', 'mun-fill', () => {
+  if (hovered !== null) map.setFeatureState({ source: 'mun', id: hovered }, { hover: false });
+  hovered = null; tip.style.display = 'none'; map.getCanvas().style.cursor = '';
+});
+map.on('mouseenter', 'imv-fill', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'imv-fill', () => map.getCanvas().style.cursor = '');
+
+// clicks: a record wins over its municipality
+map.on('click', async e => {
+  const imv = map.queryRenderedFeatures(e.point, { layers: ['imv-fill'] });
+  if (imv.length) return showImovel(imv[0].properties.cod, imv.length);
+  const mun = map.queryRenderedFeatures(e.point, { layers: ['mun-fill'] });
+  if (mun.length) return showMunicipio(mun[0].properties.nome, mun[0]);
+});
+
+function bboxOf(geom) {
+  const b = new maplibregl.LngLatBounds();
+  const walk = c => typeof c[0] === 'number' ? b.extend(c) : c.forEach(walk);
+  walk(geom.coordinates); return b;
+}
+
+async function showImovel(cod, overlap = 1, fly = false) {
+  const f = await api(`imovel/${encodeURIComponent(cod)}`);
+  map.getSource('sel').setData(f);
+  map.getSource('ovl').setData({ type: 'FeatureCollection', features: [] });
+  api(`imovel/${encodeURIComponent(cod)}/sobreposicoes`).then(o => map.getSource('ovl').setData(o)).catch(() => {});
+  if (fly) { map.fitBounds(bboxOf(f.geometry), { padding: 120, maxZoom: 16 }); setBase('sat'); }
+  const p = f.properties;
+  const flags = [];
+  if (p.quase_identico) flags.push('Provável cadastro duplicado');
+  if (p.contido_em_outro) flags.push('Dentro de outro imóvel ativo');
+  if (p.contem_outros) flags.push(`Contém ${p.contem_outros} imóvel(is) menor(es)`);
+  if (p.sobreposicao_pct >= 10 && !p.quase_identico && !p.contido_em_outro) flags.push(`Sobreposição de ${fmt(p.sobreposicao_pct, 0)}%`);
+  if (p.geometria_invalida) flags.push('Geometria inválida');
+  const tipo = { IRU: 'Imóvel rural', AST: 'Assentamento', PCT: 'Território tradicional' }[p.tipo_imovel] || p.tipo_imovel;
+  $('info').innerHTML = `<div class="card info">
+    <span class="tag">${esc(tipo)} · ${esc(p.municipio)}/${esc(p.uf)}</span>
+    <h3>${esc(p.condicao)}</h3>
+    <div class="code">${esc(p.cod_imovel)}</div>
+    <dl class="kv">
+      <dt>Área declarada</dt><dd>${fmt(p.area_ha, 2)} ha · ${fmt(p.modulos_fiscais, 2)} módulos fiscais</dd>
+      <dt>Versão atual desde</dt><dd>${esc(p.dat_criacao?.slice(0, 10).split('-').reverse().join('/'))}</dd>
+      <dt>Perfil</dt><dd>${esc(p.perfil)}</dd>
+    </dl>
+    ${PARECER[p.parecer] ? `<div class="label">Parecer pelo Manual de Crédito Rural 2-9</div>
+      <p style="margin:4px 0 2px">${paBadge(p.parecer)}</p>
+      <p class="small muted" style="margin:0 0 12px">${esc(p.motivos || 'Nada encontrado nas fontes consultadas.')}</p>` : ''}
+    <div class="label">Verificações socioambientais</div>
+    ${p.embargos_n || p.desmat_pos2008_ha > 0 ? `<div class="legend small" style="margin-bottom:8px">
+      ${p.embargos_n ? `<div class="it"><span class="dot" style="background:${css('--d-pendente')}"></span>Área embargada, no mapa</div>` : ''}
+      ${p.desmat_pos2008_ha > 0 ? `<div class="it"><span class="dot" style="background:${css('--d-slot3')}"></span>Desmatamento PRODES após 2008, no mapa</div>` : ''}</div>` : ''}
+    <div class="flags">
+      ${p.embargos_n ? `<span class="flag warn">${p.embargos_n} embargo(s) IBAMA/ICMBio</span>` : '<span class="flag ok">Sem embargo</span>'}
+      ${p.desmat_pos2019_ha > 0 ? `<span class="flag warn">${fmt(p.desmat_pos2019_ha, 1)} ha desmatados após 31/07/2019</span>` : ''}
+      ${p.deter_ha > 0 ? `<span class="flag warn">${fmt(p.deter_ha, 1)} ha em alertas DETER até ${new Date(p.deter_ultimo + 'T12:00').toLocaleDateString('pt-BR')}</span>` : ''}
+      ${p.desmat_pos2008_ha > 0 ? `<span class="flag">${fmt(p.desmat_pos2008_ha, 1)} ha desmatados após 2008 (PRODES)</span>` : '<span class="flag ok">Sem desmatamento PRODES após 2008</span>'}
+    </div>
+    ${(p.embargos || []).slice(0, 3).map(e => `<p class="small muted" style="margin:2px 0">${esc(e.orgao)} ${esc(e.termo)} · ${esc(e.data?.split('-').reverse().join('/'))} · ${esc(e.descricao?.length > 90 ? e.descricao.slice(0, 88) + '…' : e.descricao)}</p>`).join('')}
+    <div class="label" style="margin-top:14px">Qualidade do cadastro</div>
+    <div class="score"><div class="bar"><span style="width:${p.nota_qualidade ?? 0}%"></span></div><b>${fmt(p.nota_qualidade)}</b>/100</div>
+    <div class="flags">${flags.length ? flags.map(x => `<span class="flag">${esc(x)}</span>`).join('') : '<span class="flag ok">Nenhum alerta</span>'}</div>
+    ${overlap > 1 ? `<p class="small muted">Há ${overlap} cadastros neste ponto; mostrando o primeiro.</p>` : ''}
+    <div class="actions">
+      <a class="btn btn-primary btn-sm" href="relatorio/${encodeURIComponent(p.cod_imovel)}.pdf" target="_blank" rel="noopener">Relatório PDF</a>
+      <button class="btn btn-ghost btn-sm" id="copy">Copiar código</button>
+      <a class="btn btn-ghost btn-sm" href="imovel/${encodeURIComponent(p.cod_imovel)}" download="${esc(p.cod_imovel)}.geojson">Baixar GeoJSON</a>
+      <a class="btn btn-ghost btn-sm" href="painel.html?municipio=${encodeURIComponent(p.municipio)}">Painel de ${esc(p.municipio)}</a>
+    </div>
+    <p class="small muted" style="margin-top:12px">Alertas calculados pelo CAR Aberto a partir dos dados públicos; não substituem a análise oficial.</p>
+  </div>`;
+  $('copy').onclick = () => navigator.clipboard.writeText(p.cod_imovel).then(() => $('copy').textContent = 'Copiado');
+}
+
+async function showMunicipio(nome, feat) {
+  const d = await api('painel', { municipio: nome, top: 1 });
+  const r = d.resumo;
+  const empty = { type: 'FeatureCollection', features: [] };
+  map.getSource('sel').setData(empty); map.getSource('ovl').setData(empty);
+  if (feat) map.fitBounds(bboxOf(feat.geometry), { padding: 60 });
+  $('info').innerHTML = `<div class="card info">
+    <span class="tag">Município</span><h3>${esc(nome)}</h3>
+    <dl class="kv">
+      <dt>Imóveis ativos</dt><dd>${fmt(r.imoveis)}</dd>
+      <dt>Na fila</dt><dd>${fmt(r.na_fila)} (${fmt(r.pct_na_fila, 1)}%)</dd>
+      <dt>Espera mediana</dt><dd>${fmt(r.anos_mediana_na_fila, 1)} anos</dd>
+      <dt>Notificados</dt><dd>${fmt(r.notificados_sem_resposta)}</dd>
+      <dt>Prováveis duplicados</dt><dd>${fmt(r.provaveis_duplicados)}</dd>
+      <dt>Dentro de outro imóvel</dt><dd>${fmt(r.contidos_em_outro)}</dd>
+    </dl>
+    <div class="actions">
+      <a class="btn btn-primary btn-sm" href="painel.html?municipio=${encodeURIComponent(nome)}">Abrir painel</a>
+      <a class="btn btn-ghost btn-sm" href="imoveis?municipio=${encodeURIComponent(nome)}&formato=csv&limite=5000" download>Baixar CSV</a>
+    </div></div>`;
+}
+
+async function showPoint(lat, lon) {
+  map.flyTo({ center: [lon, lat], zoom: 15 });
+  const r = await api('ponto', { lat, lon });
+  new maplibregl.Marker({ color: css('--brand') }).setLngLat([lon, lat]).addTo(map);
+  if (r.n) return showImovel(r.imoveis[0].cod_imovel, r.n);
+  $('info').innerHTML = `<div class="card">Nenhum imóvel do CAR cobre este ponto.</div>`;
+}
+
+searchBox($('q'), v => {
+  if (v.tipo === 'ponto') showPoint(v.lat, v.lon);
+  else if (v.tipo === 'imovel') showImovel(v.cod_imovel, 1, true);
+  else { map.fitBounds([[v.xmin, v.ymin], [v.xmax, v.ymax]], { padding: 40 }); showMunicipio(v.municipio); }
+});
+
+async function applyUrl() {
+  const u = new URLSearchParams(location.search);
+  if (u.get('imovel')) return showImovel(u.get('imovel'), 1, true);
+  if (u.get('lat') && u.get('lon')) return showPoint(+u.get('lat'), +u.get('lon'));
+  if (u.get('municipio')) {
+    const r = await api('busca', { q: u.get('municipio') });
+    const m = r.resultados?.[0];
+    if (m) { map.fitBounds([[m.xmin, m.ymin], [m.xmax, m.ymax]], { padding: 40 }); showMunicipio(m.municipio); }
+  }
+}
+</script>
+</body>
+</html>

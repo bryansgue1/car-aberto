@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar gleba — CAR Aberto</title>
+<meta name="description" content="Envie o polígono da gleba financiada (KML, GeoJSON ou Shapefile) e veja em que imóvel do CAR ela está, quanto fica fora e o que há sobre ela: embargos, desmatamento, terras indígenas, quilombos e unidades de conservação.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<style>
+  .work { padding-top: 32px; padding-bottom: 60px; }
+  .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; align-items: stretch; margin-bottom: 28px; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px;
+    border: 2px dashed var(--line-2); border-radius: 16px; padding: 26px; cursor: pointer; background: var(--surface-2); min-height: 220px; }
+  .drop.over { border-color: var(--brand); background: var(--brand-soft); }
+  .drop svg { width: 34px; height: 34px; color: var(--brand); }
+  #map { min-height: 320px; border-radius: 16px; overflow: hidden; background: var(--surface-2); }
+  .res td, .res th { vertical-align: top; text-align: left; } .res td.n { text-align: right; white-space: nowrap; }
+  .res .mot { color: var(--ink-2); font-size: .88rem; min-width: 280px; }
+  .res td:nth-child(3) { min-width: 300px; }
+  .res code { font-size: 11.5px; word-break: break-all; }
+  .note { font-size: .86rem; color: var(--ink-2); margin-top: 18px; }
+  @media (max-width: 860px) { .in { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Para bancos e cooperativas</div>
+  <h1>Verifique a gleba, não só o imóvel.</h1>
+  <p class="lead">O empreendimento financiado precisa estar dentro do imóvel inscrito no CAR. Envie o polígono da gleba que vai
+    ao Sicor e veja em que imóvel ela está, quanto fica de fora e o que há sobre ela.</p>
+</div></header>
+<main class="wrap work">
+  <div class="in">
+    <label class="drop" id="drop">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+      <b>Arraste o arquivo da gleba</b>
+      <span class="small muted">KML, GeoJSON ou Shapefile (.zip), em longitude e latitude. Até 100 glebas por arquivo.</span>
+      <input type="file" id="file" accept=".kml,.geojson,.json,.zip" hidden>
+      <span class="small" id="st" aria-live="polite"></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="ex" style="margin-top:8px">Usar um exemplo</button>
+    </label>
+    <div id="map"></div>
+  </div>
+  <div id="out"></div>
+  <p class="note">O arquivo é lido no seu navegador; só os polígonos são enviados. O parecer soma o que está sobre a própria gleba ao
+    parecer do imóvel principal (Manual de Crédito Rural, seção 2-9) e não substitui a análise oficial. Pela API:
+    <code>POST /gleba</code> com GeoJSON (veja <a href="dados.html">API e dados</a>).</p>
+</main>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script type="module">
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261218j';
+chrome();
+const $ = id => document.getElementById(id);
+const COR = { impedimento: '--st-bad', condicionado: '--st-cond', atencao: '--st-warn', ok: '--st-ok' };
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+const map = new maplibregl.Map({ container: 'map', center: [-36.7, -7.15], zoom: 6.4, attributionControl: { compact: true },
+  style: { version: 8, sources: { sat: { type: 'raster', tileSize: 256, attribution: 'Esri, Maxar, Earthstar Geographics',
+    tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] } },
+    layers: [{ id: 'sat', type: 'raster', source: 'sat' }] } });
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+const pronto = new Promise(ok => map.on('load', () => {
+  map.addSource('g', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'gf', type: 'fill', source: 'g', paint: { 'fill-color': ['coalesce', ['get', 'cor'], '#ffffff'], 'fill-opacity': .35 } });
+  map.addLayer({ id: 'gl', type: 'line', source: 'g', paint: { 'line-color': ['coalesce', ['get', 'cor'], '#ffffff'], 'line-width': 2.5 } });
+  ok();
+}));
+
+// --- file -> [{id, geometry}] --------------------------------------------------------------
+const poly = g => g && (g.type === 'Polygon' || g.type === 'MultiPolygon');
+function deGeoJSON(o) {
+  const fs = o.type === 'FeatureCollection' ? o.features : o.type === 'Feature' ? [o] : [{ geometry: o, properties: {} }];
+  return fs.filter(f => poly(f.geometry)).map((f, i) => ({ id: String(f.properties?.name ?? f.properties?.nome ?? f.properties?.id ?? f.id ?? `gleba ${i + 1}`), geometry: f.geometry }));
+}
+function deKML(txt) {
+  const doc = new DOMParser().parseFromString(txt, 'text/xml');
+  const ring = el => el.textContent.trim().split(/\s+/).map(t => t.split(',').slice(0, 2).map(Number)).filter(c => c.length === 2 && c.every(isFinite));
+  return [...doc.getElementsByTagName('Placemark')].map((pm, i) => {
+    const polys = [...pm.getElementsByTagName('Polygon')].map(p => {
+      const outer = p.getElementsByTagName('outerBoundaryIs')[0]?.getElementsByTagName('coordinates')[0];
+      const inner = [...p.getElementsByTagName('innerBoundaryIs')].map(b => b.getElementsByTagName('coordinates')[0]).filter(Boolean);
+      return outer ? [ring(outer), ...inner.map(ring)] : null;
+    }).filter(Boolean);
+    if (!polys.length) return null;
+    const name = pm.getElementsByTagName('name')[0]?.textContent.trim();
+    return { id: name || `gleba ${i + 1}`, geometry: polys.length === 1 ? { type: 'Polygon', coordinates: polys[0] } : { type: 'MultiPolygon', coordinates: polys } };
+  }).filter(Boolean);
+}
+async function ler(file) {
+  const n = file.name.toLowerCase();
+  if (n.endsWith('.kml')) return deKML(await file.text());
+  if (n.endsWith('.zip')) {
+    if (!window.shp) await new Promise((ok, err) => { const s = document.createElement('script');
+      s.src = 'https://unpkg.com/shpjs@4.0.4/dist/shp.min.js'; s.onload = ok; s.onerror = err; document.head.appendChild(s); });
+    const g = await shp(await file.arrayBuffer());  // reprojects to lon/lat using the .prj
+    return (Array.isArray(g) ? g : [g]).flatMap(deGeoJSON);
+  }
+  return deGeoJSON(JSON.parse(await file.text()));
+}
+
+// --- check ---------------------------------------------------------------------------------
+async function verificar(glebas, nome) {
+  if (!glebas.length) { $('st').textContent = 'Nenhum polígono encontrado no arquivo.'; return; }
+  if (glebas.length > 100) { $('st').textContent = `O arquivo tem ${glebas.length} glebas; o máximo é 100.`; return; }
+  $('st').textContent = `${nome}: ${glebas.length} gleba(s). Verificando…`;
+  await pronto;
+  const fc = c => ({ type: 'FeatureCollection', features: glebas.map((g, i) => ({ type: 'Feature', geometry: g.geometry, properties: { cor: c?.[i] } })) });
+  map.getSource('g').setData(fc());
+  const b = new maplibregl.LngLatBounds(); const walk = c => typeof c[0] === 'number' ? b.extend(c) : c.forEach(walk);
+  glebas.forEach(g => walk(g.geometry.coordinates)); if (!b.isEmpty()) map.fitBounds(b, { padding: 40, maxZoom: 16, duration: 600 });
+  const t0 = performance.now();
+  const r = await fetch('gleba', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ glebas: glebas.map(g => ({ geometry: g.geometry })) }) });
+  const d = await r.json();
+  if (!r.ok) { $('st').textContent = 'Não foi possível verificar: ' + (typeof d.detail === 'string' ? d.detail : 'geometria inválida'); return; }
+  $('st').textContent = `${nome}: ${glebas.length} gleba(s) em ${fmt(performance.now() - t0)} ms.`;
+  map.getSource('g').setData(fc(d.resultados.map(x => css(COR[x.parecer]))));
+  $('out').innerHTML = `<div class="tbl"><table class="res"><thead><tr><th>Gleba</th><th>Parecer e motivos</th><th>Imóvel do CAR</th>
+    <th class="n">Área</th><th class="n">Fora do CAR</th></tr></thead><tbody>
+    ${d.resultados.map((x, i) => `<tr><td><b>${esc(glebas[i].id)}</b></td>
+      <td class="mot">${paBadge(x.parecer)}<br>${esc(x.motivos || 'Nada encontrado sobre a gleba nem no imóvel.')}</td>
+      <td>${x.imoveis.length ? x.imoveis.slice(0, 3).map(m => `<a href="mapa.html?imovel=${encodeURIComponent(m.cod_imovel)}"><code>${esc(m.cod_imovel)}</code></a>
+        <br><small class="muted">${esc(m.municipio)}/${esc(m.uf)} · ${fmt(m.ha_na_gleba, 1)} ha da gleba · ${PARECER[m.parecer]?.t || ''}</small>
+        · <a href="relatorio/${encodeURIComponent(m.cod_imovel)}.pdf">PDF</a>`).join('<br>') : '<span class="muted">nenhum</span>'}</td>
+      <td class="n">${fmt(x.area_ha, 2)} ha</td><td class="n">${fmt(x.pct_fora_do_car, 1)}%</td></tr>`).join('')}
+    </tbody></table></div>`;
+}
+
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+const abrir = async f => { try { await verificar(await ler(f), f.name); } catch { $('st').textContent = 'Não consegui ler este arquivo.'; } };
+drop.addEventListener('drop', ev => ev.dataTransfer.files[0] && abrir(ev.dataTransfer.files[0]));
+$('file').onchange = () => $('file').files[0] && abrir($('file').files[0]);
+$('ex').onclick = ev => {  // two plots: one inside an embargoed record in Pombal, one across a record's edge in Sousa
+  ev.preventDefault(); ev.stopPropagation();
+  const sq = (x, y, d) => ({ type: 'Polygon', coordinates: [[[x - d, y - d], [x + d, y - d], [x + d, y + d], [x - d, y + d], [x - d, y - d]]] });
+  verificar([{ id: 'Contrato 77, Pombal', geometry: sq(-37.8899, -6.7669, .0025) },
+             { id: 'Contrato 78, Sousa', geometry: sq(-38.2664, -6.8555, .002) }], 'Exemplo');
+};
+</script>
+</body>
+</html>

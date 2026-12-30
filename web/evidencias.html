@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evidências: o Desafio 3, item por item — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
+<style>
+  main { max-width: 1100px; padding-top: 32px; }
+  table.ev { width: 100%; border-collapse: collapse; margin: 10px 0 30px; }
+  table.ev th, table.ev td { text-align: left; vertical-align: top; padding: 14px 12px; border-bottom: 1px solid var(--line); }
+  table.ev th { font-size: .85rem; color: var(--ink-2); }
+  table.ev td:first-child { width: 30%; } table.ev td:last-child { width: 13%; white-space: nowrap; }
+  .probe.ok { color: var(--d-regular, #1f7a4d); font-weight: 600; } .probe.err { color: #b3261e; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .probe.err { color: #ff9b8f; } }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Para a avaliação</div>
+  <h1>O Desafio 3, item por item</h1>
+  <p class="lead">Cada pedido do briefing do InovaCAR (Desafio 3) e onde ele funciona agora, com dados reais.
+    A última coluna consulta a API ao vivo quando esta página abre.</p>
+</div></header>
+<main class="wrap">
+  <table class="ev"><thead><tr><th>O briefing pede</th><th>O que o CAR Aberto entrega</th><th>Ao vivo</th></tr></thead>
+  <tbody>
+  <tr><td><b>APIs para consultas pontuais, sem baixar a base inteira</b></td><td>Qual imóvel cobre um ponto, um imóvel pelo código, muitos de uma vez. O Sicar é lido uma vez por dia; nenhuma consulta chega a ele.<div class="small" style="margin-top:6px"><a href="ponto?lat=-6.555&lon=-35.578">Imóvel num ponto</a> · <a href="imovel/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365?geometria=false">Imóvel pelo código</a> · <a href="docs">Documentação OpenAPI</a></div></td><td><span class="probe" data-url="ponto?lat=-6.555&lon=-35.578">testando…</span></td></tr><tr><td><b>Filtros avançados antes do download: cadastros analisados no último mês</b></td><td>Comparando as cópias diárias do Sicar: o que foi analisado, notificado, cancelado, criado ou retificado em 7, 30 ou 90 dias.<div class="small" style="margin-top:6px"><a href="recorte.html?uf=PB&mudou_para=analisado&dias=30">Analisados no último mês (PB)</a></div></td><td><span class="probe" data-url="imoveis?uf=PB&mudou_para=analisado&limite=1">testando…</span></td></tr><tr><td><b>Filtros avançados antes do download: imóveis com área a recompor</b></td><td>APP a recompor em área consolidada (art. 61-A), desenhada pelo próprio Sicar, e Reserva Legal abaixo do mínimo, somadas por imóvel.<div class="small" style="margin-top:6px"><a href="recorte.html?uf=PB&problema=app_a_recompor">Com APP a recompor (PB)</a> · <a href="recorte.html?uf=PB&problema=deficit_reserva_legal">Reserva Legal abaixo do mínimo</a></div></td><td><span class="probe" data-url="imoveis?uf=PB&problema=app_a_recompor&limite=1">testando…</span></td></tr><tr><td><b>Algoritmos de classificação, qualificação e clusterização</b></td><td>Parecer em cinco níveis pelo Manual de Crédito Rural 2-9; nota de qualidade do cadastro (duplicados, sobreposições, geometria); perfis encontrados automaticamente; triagem EUDR.<div class="small" style="margin-top:6px"><a href="carteira.html">Parecer de uma carteira</a> · <a href="mapa.html?modo=qual">Mapa por qualidade</a> · <a href="eudr/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365">Triagem EUDR</a></div></td><td><span class="probe" data-url="eudr/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365">testando…</span></td></tr><tr><td><b>Dashboard em linha do tempo dos gargalos do ciclo de vida (MGI e SFB)</b></td><td>Fila de análise, espera mediana, notificados sem resposta e transições diárias por estado e município.<div class="small" style="margin-top:6px"><a href="painel.html">Painel</a> · <a href="fila.html">Fila priorizada para órgãos</a></div></td><td><span class="probe" data-url="linha-do-tempo?uf=PB">testando…</span></td></tr><tr><td><b>Chatbot com linguagem natural</b></td><td>Assistente em português no site, e um servidor MCP aberto que leva os mesmos dados ao Claude, ao ChatGPT e a modelos livres.<div class="small" style="margin-top:6px"><a href="index.html">Abrir o assistente (botão no canto)</a> · <a href="https://mcp.caraberto.org/mcp">Servidor MCP</a></div></td><td><span class="probe muted">—</span></td></tr><tr><td><b>Central de conhecimento: guias, pílulas, FAQ, biblioteca e legislação</b></td><td>Guias rápidos por perfil, pílulas, perguntas frequentes, arcabouço legislativo e dicionário de dados em linguagem simples.<div class="small" style="margin-top:6px"><a href="ajuda.html">Ajuda e legislação</a> · <a href="dicionario.html">Dicionário de dados</a> · <a href="casos.html">Casos de uso</a></div></td><td><span class="probe" data-url="dicionario">testando…</span></td></tr><tr><td><b>Menos banda e menos carga nos servidores do Sicar</b></td><td>Uma leitura diária do Sicar atende a todas as consultas. Cada resposta traz ETag (304 sem corpo quando nada mudou) e o tempo de servidor; as mudanças diárias saem num arquivo pequeno, sem baixar tudo de novo.<div class="small" style="margin-top:6px"><a href="fontes">Fontes, versões e custo de baixar do Sicar</a> · <a href="mudancas?desde=2026-12-20&limite=5">Mudanças desde uma data</a></div></td><td><span class="probe" data-url="fontes">testando…</span></td></tr><tr><td><b>Agilidade no crédito sustentável e na conformidade socioambiental</b></td><td>Carteira de até 10 mil imóveis numa consulta, gleba do Sicor, relatório PDF com comprovante verificável, monitoramento diário e GeoJSON para o sistema europeu TRACES NT.<div class="small" style="margin-top:6px"><a href="carteira.html">Verificar carteira</a> · <a href="gleba.html">Verificar gleba</a> · <a href="relatorio/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365.pdf">Relatório PDF</a></div></td><td><span class="probe muted">—</span></td></tr><tr><td><b>Interoperabilidade (e-PING) e formatos abertos</b></td><td>REST + OpenAPI 3, OGC API – Features (abre no QGIS), teselas vetoriais, GeoJSON, CSV, Excel, Shapefile, GeoPackage e Parquet.<div class="small" style="margin-top:6px"><a href="ogc/collections">OGC API – Features</a> · <a href="recorte.html">Baixar recorte</a></div></td><td><span class="probe" data-url="ogc/collections">testando…</span></td></tr><tr><td><b>Segurança, LGPD e transparência</b></td><td>Só dados públicos; nenhum nome ou CPF é baixado das bases de embargo; limite de requisições; cada dado com fonte, data e SHA-256.<div class="small" style="margin-top:6px"><a href="privacidade.html">Privacidade e LGPD</a> · <a href="fontes">Fontes e versões</a></div></td><td><span class="probe" data-url="saude">testando…</span></td></tr><tr><td><b>Usuário leigo: acesso simples e acessível</b></td><td>Busca por município, código, coordenada ou link de mapa; WCAG 2.2 AA sem violações na auditoria automática; tradução para Libras (VLibras).<div class="small" style="margin-top:6px"><a href="acessibilidade.html">Acessibilidade</a> · <a href="mapa.html">Mapa</a></div></td><td><span class="probe" data-url="busca?q=Dona%20In%C3%AAs">testando…</span></td></tr><tr><td><b>Soluções em código aberto</b></td><td>Todo o código sob licença Apache-2.0, com o processamento dos dados e a infraestrutura.<div class="small" style="margin-top:6px"><a href="https://github.com/bryansgue1/car-aberto">Repositório público</a></div></td><td><span class="probe muted">—</span></td></tr>
+  </tbody></table>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261229b';
+chrome();
+for (const el of document.querySelectorAll('.probe[data-url]')) {
+  const t0 = performance.now();
+  fetch(el.dataset.url).then(r => {
+    const st = r.headers.get('server-timing')?.match(/dur=([\d.]+)/)?.[1];
+    el.textContent = r.ok ? `✓ ${st ? Math.round(+st) + ' ms no servidor' : Math.round(performance.now() - t0) + ' ms'}` : `✗ ${r.status}`;
+    el.className = 'probe ' + (r.ok ? 'ok' : 'err');
+  }).catch(() => { el.textContent = '✗ sem resposta'; el.className = 'probe err'; });
+}
+</script>
+</body>
+</html>

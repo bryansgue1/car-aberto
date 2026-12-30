@@ -22,7 +22,11 @@ const PAGES = [['index.html', 'Início'], ['mapa.html', 'Mapa'], ['carteira.html
 export function chrome() {
   const here = location.pathname.split('/').pop() || 'index.html';
   const nav = PAGES.map(([h, t]) => `<a href="${h}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('');
+  // Skip link for keyboard and screen-reader users: jumps past the header to the page's <main>.
+  const main = document.querySelector('main');
+  if (main && !main.id) main.id = 'conteudo';
   document.body.insertAdjacentHTML('afterbegin', `
+    <a class="skip" href="#${main?.id || 'conteudo'}">Ir para o conteúdo</a>
     <header class="site-header"><div class="wrap">
       <a class="logo" href="index.html">${LOGO}<span>CAR <b>Aberto</b></span></a>
       <nav class="nav" id="nav" aria-label="Principal">${nav}</nav>
@@ -36,13 +40,43 @@ export function chrome() {
         <div class="disclaimer"><strong>CAR Aberto</strong> é um projeto independente e de código aberto.
           Não é um serviço oficial do governo. Dados públicos do Sicar / Serviço Florestal Brasileiro e malhas do IBGE,
           atualizados diariamente. Os indicadores de qualidade são calculados por nós e não substituem a análise oficial.</div>
-        <div><a href="dados.html">API e dados</a> · <a href="dicionario.html">Dicionário de dados</a> · <a href="docs">OpenAPI</a> · <a href="casos.html">Casos de uso</a> · <a href="verificar.html">Verificar comprovante</a> · <a href="privacidade.html">Privacidade</a></div>
+        <div><a href="dados.html">API e dados</a> · <a href="dicionario.html">Dicionário de dados</a> · <a href="docs">OpenAPI</a> · <a href="casos.html">Casos de uso</a> · <a href="verificar.html">Verificar comprovante</a> · <a href="evidencias.html">Evidências (Desafio 3)</a> · <a href="fontes">Fontes e versões</a> · <a href="acessibilidade.html">Acessibilidade</a> · <a href="privacidade.html">Privacidade</a></div>
       </div></footer>`);
   }
   chatWidget();
+  vlibras();
+  avisoCopiaAntiga();
 }
 
-// Unified search box: CAR code, "lat, lon" or municipality. onPick(result) receives
+// Stale-data notice: if a state's copy is more than 2 days old (Sicar unreachable, job failed),
+// say so on every page instead of letting old data pass for today's.
+async function avisoCopiaAntiga() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem('saude') || 'null') || await api('saude');
+    sessionStorage.setItem('saude', JSON.stringify(s));
+    const hoje = new Date(); hoje.setHours(12);
+    const velhas = Object.entries(s.copias || {}).filter(([, d]) => (hoje - new Date(d + 'T12:00')) / 864e5 > 2);
+    if (!velhas.length) return;
+    const br = d => new Date(d + 'T12:00').toLocaleDateString('pt-BR');
+    document.querySelector('.site-header').insertAdjacentHTML('afterend', `<div class="stale" role="status">
+      Atenção: ${velhas.map(([uf, d]) => `a cópia de ${esc(uf)} é de ${br(d)}`).join('; ')}. As respostas desses estados
+      refletem o Sicar naquela data.</div>`);
+  } catch { /* the notice is a courtesy: never break the page for it */ }
+}
+
+// VLibras: the federal government's Portuguese-to-Libras translator (vlibras.gov.br). Its script
+// is loaded from gov.br only; it reads the text the reader points at, nothing else.
+function vlibras() {
+  document.body.insertAdjacentHTML('beforeend', `<div vw class="enabled"><div vw-access-button class="active"></div>
+    <div vw-plugin-wrapper><div class="vw-plugin-top-wrapper"></div></div></div>`);
+  const s = document.createElement('script');
+  s.src = 'https://vlibras.gov.br/app/vlibras-plugin.js';
+  s.onload = () => new window.VLibras.Widget('https://vlibras.gov.br/app');
+  document.body.appendChild(s);
+}
+
+// Unified search box: CAR code, a point (decimal, degrees-minutes-seconds, Google Maps or
+// OpenStreetMap link) or municipality. onPick(result) receives
 // {tipo:'ponto',lat,lon} | {tipo:'imovel',...row} | {tipo:'municipio',...row}.
 export function searchBox(input, onPick) {
   const box = document.createElement('div');
@@ -65,7 +99,7 @@ export function searchBox(input, onPick) {
     timer = setTimeout(async () => {
       try {
         const r = await api('busca', { q });
-        if (r.tipo === 'ponto') items = [{ label: `${r.lat}, ${r.lon}`, kind: 'coordenada', value: r }];
+        if (r.tipo === 'ponto') items = [{ label: `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}`, kind: 'coordenada', value: r }];
         else if (r.tipo === 'imovel') items = r.resultados.map(x => ({ label: x.cod_imovel, kind: `${x.municipio} · imóvel`, value: { tipo: 'imovel', ...x } }));
         else items = r.resultados.map(x => ({ label: `${x.municipio} (${x.uf})`, kind: `${fmt(x.imoveis)} imóveis`, value: { tipo: 'municipio', ...x } }));
         active = items.length ? 0 : -1; render();
@@ -155,4 +189,11 @@ export async function ufSelect(sel, onChange) {
   sel.value = atual;
   sel.onchange = () => onChange(sel.value);
   return atual;
+}
+
+// Vector-tile URL tagged with the date of each state's copy: tiles stay cacheable, and a rebuilt
+// database gets new URLs instead of colours from before the rebuild.
+export async function tilesUrl() {
+  const v = await api('saude').then(s => Object.values(s.copias || {}).join('').replace(/-/g, '')).catch(() => '');
+  return location.origin + location.pathname.replace(/[^/]*$/, '') + 'tiles/{z}/{x}/{y}.pbf' + (v ? '?v=' + v : '');
 }

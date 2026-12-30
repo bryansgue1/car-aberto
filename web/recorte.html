@@ -6,7 +6,7 @@
 <title>Baixar recorte — CAR Aberto</title>
 <meta name="description" content="Monte um recorte do CAR por município, situação, embargo, desmatamento ou mudanças recentes, veja no mapa e baixe em Excel, CSV, Shapefile, GeoPackage, GeoJSON ou Parquet.">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   .work { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: clamp(24px, 4vw, 44px); padding-top: 36px; align-items: start; }
   form { display: grid; gap: 16px; }
@@ -70,7 +70,10 @@
         <option value="">Qualquer</option>
         <option value="embargo">Com embargo IBAMA/ICMBio</option>
         <option value="desmatamento_pos2019">Desmatamento após 31/07/2019</option>
+        <option value="desmatamento_pos_eudr">Desmatamento após 31/12/2020 (EUDR)</option>
         <option value="desmatamento">Desmatamento após 2008</option>
+        <option value="app_a_recompor">Com APP a recompor (declarada no CAR)</option>
+        <option value="deficit_reserva_legal">Reserva Legal abaixo do mínimo</option>
         <option value="terra_indigena">Sobre terra indígena</option>
         <option value="quilombola">Sobre território quilombola</option>
         <option value="unidade_conservacao">Dentro de unidade de conservação</option>
@@ -119,7 +122,7 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script type="module">
-import { chrome, api, fmt, esc, ufSelect } from './assets/app.js?v=20261218j';
+import { chrome, api, fmt, esc, ufSelect } from './assets/app.js?v=20261229b';
 chrome();
 {
   const $ = id => document.getElementById(id);

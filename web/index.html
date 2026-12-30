@@ -6,7 +6,7 @@
 <title>CAR Aberto</title>
 <meta name="description" content="Todo imóvel do CAR verificado na hora: parecer pelo Manual de Crédito Rural, embargos, desmatamento, terras indígenas e áreas protegidas, para bancos, órgãos ambientais e pesquisa. API aberta e IA.">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   /* hero: the live map is the picture */
   .hero { position: relative; min-height: min(86vh, 780px); display: grid; align-items: center; background: var(--forest); color: #fff; overflow: hidden; }
@@ -161,7 +161,7 @@
         <form class="search" role="search" onsubmit="return false">
           <span id="sicon"></span>
           <input class="input" id="q" autocomplete="off" aria-label="Buscar no CAR"
-                 placeholder="Município, código do CAR ou coordenada (lat, lon)">
+                 placeholder="Município, código do CAR, coordenada ou link do Google Maps">
         </form>
         <div class="examples">Experimente
           <button data-q="Monteiro">Monteiro</button>
@@ -351,7 +351,7 @@
 </main>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script type="module">
-import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge } from './assets/app.js?v=20261218j';
+import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge, tilesUrl } from './assets/app.js?v=20261229b';
 chrome();
 {
   document.getElementById('sicon').outerHTML = SEARCH_ICON;
@@ -491,7 +491,7 @@ chrome();
 
   // Hero picture: real CAR records over satellite imagery, coloured by the socio-environmental check.
   const narrow = matchMedia('(max-width: 700px)').matches;
-  const tiles = location.origin + location.pathname.replace(/[^/]*$/, '') + 'tiles/{z}/{x}/{y}.pbf';
+  const tiles = await tilesUrl();
   const map = new maplibregl.Map({
     container: 'hero-map', interactive: false, attributionControl: { compact: true },
     center: narrow ? [-38.19, -7.70] : [-38.29, -7.72], zoom: narrow ? 12.2 : 12.6, maxZoom: 15,

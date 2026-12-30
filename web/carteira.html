@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verificar carteira — CAR Aberto</title>
 <meta name="description" content="Envie uma planilha com códigos do CAR ou coordenadas e receba, para cada imóvel, situação no Sicar, embargos, desmatamento, terras indígenas, quilombos, unidades de conservação e florestas públicas, com parecer pelo Manual de Crédito Rural, Excel e relatórios em PDF.">
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   .work { padding-top: 36px; }
   /* input strip: file | paste | actions */
@@ -74,7 +74,8 @@
       <button class="btn btn-primary" id="go" type="button">Verificar</button>
       <button class="btn btn-ghost" id="ex" type="button">Usar um exemplo</button>
       <p class="privacy" style="margin:0">A planilha é lida no seu navegador. Só os códigos e as coordenadas são enviados; nomes, CPF e
-      valores ficam com você.</p>
+      valores ficam com você. Se uma coluna tiver o CPF ou CNPJ do tomador, ele é conferido aqui mesmo com a lista de
+      trabalho escravo do MTE (MCR 2-1, item 4), sem sair do seu computador.</p>
     </div>
   </section>
 
@@ -97,7 +98,7 @@
 </main>
 
 <script type="module">
-import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261218j';
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261229b';
 chrome();
 {
   const $ = id => document.getElementById(id);
@@ -115,9 +116,30 @@ contrato 1009; -6.34697, -36.28174
 contrato 1010; -8.12529, -36.68984
 contrato 1011; PB-2599999-00000000000000000000000000000000`;
 
+  // CPF or CNPJ of the borrower, if the row has one: kept in the browser only, to check against the
+  // slave-labour employers register (hashed list). Bare 11/14-digit numbers count only with valid
+  // check digits, so contract numbers are not taken for documents.
+  const DOCRX = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g;
+  function dvOk(d) {
+    const dv = (base, pesos) => { const r = base.split('').reduce((s, x, i) => s + +x * pesos[i], 0) % 11; return r < 2 ? 0 : 11 - r; };
+    if (/^(\d)\1+$/.test(d)) return false;
+    if (d.length === 11) return dv(d.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[9] && dv(d.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[10];
+    if (d.length === 14) return dv(d.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[12] && dv(d.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[13];
+    return false;
+  }
+
   // One entry per line or spreadsheet row: a CAR code anywhere in it, else a lat/lon pair
   // (Brazil: lat -34..6, lon -74..-28, so the order is detected). The rest of the row is its id.
-  function entrada(cells) {
+  function entrada(cells0) {
+    let doc = null;
+    const cells = cells0.map(c => typeof c === 'number' && !doc && dvOk(String(c).padStart(String(c).length > 11 ? 14 : 11, '0'))
+      ? (doc = String(c).padStart(String(c).length > 11 ? 14 : 11, '0'), '')
+      : typeof c === 'number' ? c : String(c).replace(DOCRX, m => { const d = m.replace(/\D/g, ''); if (!doc && dvOk(d)) { doc = d; return ''; } return m; }));
+    const e = entradaSemDoc(cells);
+    if (e && doc) e.doc = doc;
+    return e;
+  }
+  function entradaSemDoc(cells) {
     const line = cells.join(' ; ');
     const m = line.match(COD);
     if (m) {
@@ -145,8 +167,9 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
 
   let itens = [];
   const contar = () => {
-    const c = itens.filter(i => i.cod).length, p = itens.length - c;
-    $('count').textContent = itens.length ? `${fmt(itens.length)} entradas: ${fmt(c)} códigos e ${fmt(p)} coordenadas` : '';
+    const c = itens.filter(i => i.cod).length, p = itens.length - c, d = itens.filter(i => i.doc).length;
+    $('count').textContent = itens.length ? `${fmt(itens.length)} entradas: ${fmt(c)} códigos e ${fmt(p)} coordenadas`
+      + (d ? ` · ${fmt(d)} CPF/CNPJ, conferidos só neste navegador` : '') : '';
   };
   $('txt').addEventListener('input', () => { itens = fromText($('txt').value); contar(); });
   $('ex').onclick = () => { $('txt').value = EXEMPLO; itens = fromText(EXEMPLO); contar(); verificar(); };
@@ -210,12 +233,34 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
       if (!r.ok) throw new Error((await r.json()).detail || r.status);
       const d = await r.json();
       // the API answers codes first, then points: put rows back in the spreadsheet's order
-      res = d.resultados.map((x, k) => ({ ...x, id: ordem[k].id || '', pos: ordem[k].pos })).sort((a, b) => a.pos - b.pos);
+      res = d.resultados.map((x, k) => ({ ...x, id: ordem[k].id || '', doc: ordem[k].doc, pos: ordem[k].pos })).sort((a, b) => a.pos - b.pos);
       filtro = null; mostrar = 200;
-      render(d.resumo, performance.now() - t0);
+      const resumo = await listaSuja(d.resumo);
+      render(resumo, performance.now() - t0);
     } catch (e) { $('out').innerHTML = `<div class="empty">Erro ao verificar: ${esc(e.message)}</div>`; }
   }
   $('go').onclick = verificar;
+
+  // Slave-labour employers register (MCR 2-1, item 4): the site serves only SHA-256 hashes of the
+  // listed CPF/CNPJ; each borrower's number is hashed here and never sent anywhere.
+  let lista = null;
+  async function listaSuja(resumo) {
+    if (!res.some(r => r.doc)) return resumo;
+    try {
+      lista ??= await api('lista-suja.json');
+      const set = new Set(lista.sha256);
+      const hex = async d => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(d)))]
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+      for (const r of res) {
+        if (!r.doc || !set.has(await hex(r.doc))) continue;
+        r.lista_suja = true;
+        if (r.parecer !== 'impedimento') { resumo[r.parecer]--; resumo.impedimento = (resumo.impedimento || 0) + 1; }
+        r.parecer = 'impedimento';
+        r.motivos = `CPF/CNPJ no Cadastro de Empregadores (trabalho análogo ao escravo) de ${new Date(lista.atualizado_em + 'T12:00').toLocaleDateString('pt-BR')}: impede crédito rural (MCR 2-1, item 4). ` + (r.motivos || '');
+      }
+    } catch { alertar('Não foi possível conferir a lista de trabalho escravo agora.'); }
+    return resumo;
+  }
 
   function render(resumo, ms) {
     const sum = Object.keys(PARECER).map(k => `<button type="button" data-k="${k}" aria-pressed="false" class="pa-${k}">
@@ -229,6 +274,8 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
         <button class="btn btn-dark btn-sm" id="xlsx">Baixar Excel</button>
 
         <button class="btn btn-ghost btn-sm" id="zip" ${flag.length ? '' : 'disabled'}>PDFs com impedimento, condição ou atenção (${fmt(Math.min(flag.length, 100))})</button>
+        <button class="btn btn-ghost btn-sm" id="traces" ${res.some(r => r.cod_imovel) ? '' : 'disabled'}
+          title="Geolocalização dos imóveis no formato do sistema europeu TRACES NT (EUDR)">GeoJSON EUDR / TRACES NT</button>
         <span class="sp"></span>
       </div>
       <div class="tbl"><table class="res"><thead><tr><th>Entrada</th><th>Parecer</th><th>Motivos</th><th>Município e situação no Sicar</th>
@@ -289,14 +336,19 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
       document.querySelectorAll('.sum button').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === filtro));
       linhas();
     });
+    $('traces').onclick = e => baixar('eudr/traces', { codigos: [...new Set(res.map(r => r.cod_imovel).filter(Boolean))].slice(0, 5000) },
+                                      'carteira-traces-nt.geojson', e.target);
     $('xlsx').onclick = async () => {  // built here, so the bank's own ids go in without leaving the browser
       await sheetjs();
       const lin = res.map(r => ({ identificador: r.id, entrada: r.entrada, parecer: PARECER[r.parecer].t, motivos: r.motivos,
         cod_imovel: r.cod_imovel, municipio: r.municipio, uf: r.uf, situacao_sicar: r.condicao, status: r.status_imovel,
         area_ha: r.area_ha, modulos_fiscais: r.modulos_fiscais, embargos: r.embargos_n,
         desmatamento_pos_2019_ha: r.desmat_pos2019_ha, desmatamento_pos_2008_ha: r.desmat_pos2008_ha,
+        eudr_desmatamento_pos_31_12_2020_ha: r.desmat_pos_eudr_ha, eudr_periodo_incerto_ha: r.desmat_eudr_incerto_ha,
+        reserva_legal_declarada_ha: r.rl_ha, app_declarada_ha: r.app_ha, app_a_recompor_ha: r.app_recompor_ha,
+        deficit_minimo_reserva_legal_ha: r.rl_deficit_min_ha,
         ultimo_ano_desmatamento: r.desmat_ultimo_ano, alertas_deter_ha: r.deter_ha, ultimo_alerta_deter: r.deter_ultimo,
-        nota_qualidade: r.nota_qualidade,
+        nota_qualidade: r.nota_qualidade, lista_trabalho_escravo: r.doc ? (r.lista_suja ? 'consta' : 'não consta') : '',
         relatorio_pdf: r.cod_imovel ? `${location.origin}/relatorio/${r.cod_imovel}.pdf` : '' }));
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lin), 'Carteira');

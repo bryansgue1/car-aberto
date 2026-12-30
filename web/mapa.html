@@ -6,7 +6,7 @@
 <title>Mapa — CAR Aberto</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; overflow: hidden; }
@@ -62,8 +62,11 @@
   <aside class="side">
     <form class="search" role="search" onsubmit="return false">
       <span id="sicon"></span>
-      <input class="input" id="q" autocomplete="off" aria-label="Buscar" placeholder="Município, código do CAR ou lat, lon">
+      <input class="input" id="q" autocomplete="off" aria-label="Buscar" placeholder="Município, código do CAR, coordenada ou link do Google Maps">
     </form>
+    <button type="button" class="btn btn-ghost btn-sm" id="aqui" style="align-self:flex-start">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+      Qual CAR está onde estou?</button>
 
     <div>
       <div class="label">Colorir imóveis por</div>
@@ -71,6 +74,10 @@
         <button id="m-sit" aria-pressed="true">Situação</button>
         <button id="m-qual" aria-pressed="false">Qualidade</button>
         <button id="m-soc" aria-pressed="false">Socioambiental</button>
+      </div>
+      <div class="seg" role="group" aria-label="Mais modos do mapa" style="margin-top:6px">
+        <button id="m-eudr" aria-pressed="false">EUDR (UE)</button>
+        <button id="m-decl" aria-pressed="false">Declarado no CAR</button>
       </div>
     </div>
 
@@ -86,7 +93,7 @@
   </main>
 </div>
 <script type="module">
-import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge } from './assets/app.js?v=20261218j';
+import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge, tilesUrl } from './assets/app.js?v=20261229b';
 chrome();
 document.getElementById('sicon').outerHTML = SEARCH_ICON;
 const $ = id => document.getElementById(id);
@@ -114,7 +121,20 @@ const SOC = [
   { k: [1], t: 'Desmatamento só entre 2008 e 2019', c: css('--seq-2') },
   { k: [0], t: 'Sem registro', c: css('--d-fila') },
 ];
-const LISTS = { sit: SIT, qual: QUAL, soc: SOC }, PROP = { sit: 's', qual: 'p', soc: 'e' };
+const EUDR = [
+  { k: [2], t: 'Desmatamento após 31/12/2020 (≥ 1 ha)', c: css('--d-regular') },
+  { k: [1], t: 'Desmatamento em data incerta (PRODES 2021)', c: css('--d-slot3') },
+  { k: [0], t: 'Nenhum desmatamento PRODES após o corte', c: css('--d-fila') },
+  { k: [-1], t: 'Ainda não calculado neste estado', c: css('--d-cancel') },
+];
+const DECL = [
+  { k: [2], t: 'Reserva Legal abaixo do mínimo (contando a APP)', c: css('--d-pendente') },
+  { k: [1], t: 'APP a recompor em área consolidada', c: css('--d-slot3') },
+  { k: [0], t: 'Nenhum dos dois', c: css('--d-fila') },
+  { k: [-1], t: 'Ainda não calculado neste estado', c: css('--d-cancel') },
+];
+const LISTS = { sit: SIT, qual: QUAL, soc: SOC, eudr: EUDR, decl: DECL },
+      PROP = { sit: 's', qual: 'p', soc: 'e', eudr: 'u', decl: 'r' };
 const SEQ = ['--seq-1', '--seq-2', '--seq-3', '--seq-4', '--seq-5'].map(css);
 const SEQ_BREAKS = [3, 6, 10, 20];  // % analisado
 let mode = 'sit', base = 'map';
@@ -153,7 +173,7 @@ map.on('load', async () => {
   map.addSource('sat', { type: 'raster', tiles: [SAT], tileSize: 256, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' });
   add({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' } });
   map.addSource('mun', { type: 'geojson', data: 'municipios.geojson', promoteId: 'cod' });
-  map.addSource('imv', { type: 'vector', tiles: [location.origin + location.pathname.replace(/[^/]*$/, '') + 'tiles/{z}/{x}/{y}.pbf'],
+  map.addSource('imv', { type: 'vector', tiles: [await tilesUrl()],
                          minzoom: MINZ, maxzoom: 15 });
   map.addSource('sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   const pct = ['coalesce', ['get', 'pct_analisado'], 0];
@@ -198,14 +218,22 @@ function setBase(k) {
 $('b-map').onclick = () => setBase('map'); $('b-sat').onclick = () => setBase('sat');
 
 // mode toggle
+// The address bar always holds the current view, with the same parameter names as the API.
+function setUrl(params) {
+  const u = new URLSearchParams(params);
+  if (mode !== 'sit') u.set('modo', mode);
+  history.replaceState(null, '', u.toString() ? '?' + u : location.pathname);
+}
+
 function setMode(m) {
   mode = m;
-  for (const k of ['sit', 'qual', 'soc']) $('m-' + k).setAttribute('aria-pressed', m === k);
+  for (const k of Object.keys(LISTS)) $('m-' + k).setAttribute('aria-pressed', m === k);
   map.setPaintProperty('imv-fill', 'fill-color', sitExpr(LISTS[m]));
   setBase(base);
   legend();
+  const u = new URLSearchParams(location.search); u.delete('modo'); setUrl(u);
 }
-for (const k of ['sit', 'qual', 'soc']) $('m-' + k).onclick = () => setMode(k);
+for (const k of Object.keys(LISTS)) $('m-' + k).onclick = () => setMode(k);
 
 // zoom hint
 const zh = () => { $('zh').style.display = map.getZoom() < MINZ ? '' : 'none'; };
@@ -249,8 +277,20 @@ function bboxOf(geom) {
   walk(geom.coordinates); return b;
 }
 
+// Dates of the source layers (/fontes), so "nothing found" always says up to when.
+let fontes;
+async function camadas(uf) {
+  fontes ??= api('fontes').catch(() => null);
+  const F = await fontes, out = {};
+  for (const c of F?.camadas || []) out[c.camada] = c.por_uf?.[uf] || {};
+  return out;
+}
+const dia = iso => iso ? new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString('pt-BR') : '?';
+
 async function showImovel(cod, overlap = 1, fly = false) {
   const f = await api(`imovel/${encodeURIComponent(cod)}`);
+  const C = await camadas(f.properties.uf);
+  if (!keepUrl) setUrl({ imovel: cod });
   map.getSource('sel').setData(f);
   map.getSource('ovl').setData({ type: 'FeatureCollection', features: [] });
   api(`imovel/${encodeURIComponent(cod)}/sobreposicoes`).then(o => map.getSource('ovl').setData(o)).catch(() => {});
@@ -280,12 +320,24 @@ async function showImovel(cod, overlap = 1, fly = false) {
       ${p.embargos_n ? `<div class="it"><span class="dot" style="background:${css('--d-pendente')}"></span>Área embargada, no mapa</div>` : ''}
       ${p.desmat_pos2008_ha > 0 ? `<div class="it"><span class="dot" style="background:${css('--d-slot3')}"></span>Desmatamento PRODES após 2008, no mapa</div>` : ''}</div>` : ''}
     <div class="flags">
-      ${p.embargos_n ? `<span class="flag warn">${p.embargos_n} embargo(s) IBAMA/ICMBio</span>` : '<span class="flag ok">Sem embargo</span>'}
+      ${p.embargos_n ? `<span class="flag warn">${p.embargos_n} embargo(s) IBAMA/ICMBio</span>` : `<span class="flag ok">Nenhum embargo nas bases IBAMA/ICMBio de ${dia(C.embargos?.coletado_em)}</span>`}
       ${p.desmat_pos2019_ha > 0 ? `<span class="flag warn">${fmt(p.desmat_pos2019_ha, 1)} ha desmatados após 31/07/2019</span>` : ''}
       ${p.deter_ha > 0 ? `<span class="flag warn">${fmt(p.deter_ha, 1)} ha em alertas DETER até ${new Date(p.deter_ultimo + 'T12:00').toLocaleDateString('pt-BR')}</span>` : ''}
-      ${p.desmat_pos2008_ha > 0 ? `<span class="flag">${fmt(p.desmat_pos2008_ha, 1)} ha desmatados após 2008 (PRODES)</span>` : '<span class="flag ok">Sem desmatamento PRODES após 2008</span>'}
+      ${p.desmat_pos2008_ha > 0 ? `<span class="flag">${fmt(p.desmat_pos2008_ha, 1)} ha desmatados após 2008 (PRODES)</span>` : `<span class="flag ok">Nenhum desmatamento PRODES de 2009 a ${C.prodes?.ultimo_ano ?? '?'}</span>`}
     </div>
+    ${p.desmat_pos_eudr_ha == null ? '' : `<div class="flags" style="margin-top:6px">
+      ${p.desmat_pos_eudr_ha >= 1 ? `<span class="flag warn">EUDR: ${fmt(p.desmat_pos_eudr_ha, 1)} ha desmatados após 31/12/2020</span>`
+        : p.desmat_eudr_incerto_ha >= 1 ? `<span class="flag">EUDR: ${fmt(p.desmat_eudr_incerto_ha, 1)} ha em data incerta (PRODES 2021)</span>`
+        : `<span class="flag ok">EUDR: nenhum desmatamento PRODES após 31/12/2020 (até ${C.prodes?.ultimo_ano ?? '?'})</span>`}</div>`}
     ${(p.embargos || []).slice(0, 3).map(e => `<p class="small muted" style="margin:2px 0">${esc(e.orgao)} ${esc(e.termo)} · ${esc(e.data?.split('-').reverse().join('/'))} · ${esc(e.descricao?.length > 90 ? e.descricao.slice(0, 88) + '…' : e.descricao)}</p>`).join('')}
+    ${p.rl_ha == null ? '' : `<div class="label" style="margin-top:14px">Declarado no CAR</div>
+    <dl class="kv">
+      <dt>Reserva Legal</dt><dd>${fmt(p.rl_ha, 1)} ha · ${fmt(100 * p.rl_ha / p.area_ha, 0)}% da área</dd>
+      <dt>APP</dt><dd>${fmt(p.app_ha, 1)} ha${p.app_recompor_ha > 0 ? ` · <b>${fmt(p.app_recompor_ha, 1)} ha a recompor</b>` : ''}</dd>
+      <dt>Vegetação nativa</dt><dd>${fmt(p.vegetacao_nativa_ha, 1)} ha</dd>
+      <dt>Área consolidada</dt><dd>${fmt(p.consolidada_ha, 1)} ha</dd>
+    </dl>
+    ${p.rl_deficit_min_ha > 0 ? `<div class="flags"><span class="flag warn">Faltam ao menos ${fmt(p.rl_deficit_min_ha, 1)} ha de Reserva Legal (mínimo de 20%, contando a APP)</span></div>` : ''}`}
     <div class="label" style="margin-top:14px">Qualidade do cadastro</div>
     <div class="score"><div class="bar"><span style="width:${p.nota_qualidade ?? 0}%"></span></div><b>${fmt(p.nota_qualidade)}</b>/100</div>
     <div class="flags">${flags.length ? flags.map(x => `<span class="flag">${esc(x)}</span>`).join('') : '<span class="flag ok">Nenhum alerta</span>'}</div>
@@ -293,12 +345,16 @@ async function showImovel(cod, overlap = 1, fly = false) {
     <div class="actions">
       <a class="btn btn-primary btn-sm" href="relatorio/${encodeURIComponent(p.cod_imovel)}.pdf" target="_blank" rel="noopener">Relatório PDF</a>
       <button class="btn btn-ghost btn-sm" id="copy">Copiar código</button>
+      <button class="btn btn-ghost btn-sm" id="link">Copiar link</button>
       <a class="btn btn-ghost btn-sm" href="imovel/${encodeURIComponent(p.cod_imovel)}" download="${esc(p.cod_imovel)}.geojson">Baixar GeoJSON</a>
+      <a class="btn btn-ghost btn-sm" href="eudr/traces/${encodeURIComponent(p.cod_imovel)}.geojson" download>GeoJSON EUDR (TRACES NT)</a>
       <a class="btn btn-ghost btn-sm" href="painel.html?municipio=${encodeURIComponent(p.municipio)}">Painel de ${esc(p.municipio)}</a>
     </div>
-    <p class="small muted" style="margin-top:12px">Alertas calculados pelo CAR Aberto a partir dos dados públicos; não substituem a análise oficial.</p>
+    <p class="small muted" style="margin-top:12px">Alertas calculados pelo CAR Aberto a partir dos dados públicos; não substituem a análise oficial.
+      Um dado ausente nas fontes não prova ausência de problema. <a href="fontes">Fontes e datas</a>.</p>
   </div>`;
   $('copy').onclick = () => navigator.clipboard.writeText(p.cod_imovel).then(() => $('copy').textContent = 'Copiado');
+  $('link').onclick = () => navigator.clipboard.writeText(location.href).then(() => $('link').textContent = 'Link copiado');
 }
 
 async function showMunicipio(nome, feat) {
@@ -307,6 +363,7 @@ async function showMunicipio(nome, feat) {
   const empty = { type: 'FeatureCollection', features: [] };
   map.getSource('sel').setData(empty); map.getSource('ovl').setData(empty);
   if (feat) map.fitBounds(bboxOf(feat.geometry), { padding: 60 });
+  setUrl({ municipio: nome });
   $('info').innerHTML = `<div class="card info">
     <span class="tag">Município</span><h3>${esc(nome)}</h3>
     <dl class="kv">
@@ -323,13 +380,27 @@ async function showMunicipio(nome, feat) {
     </div></div>`;
 }
 
+let marker, keepUrl = false;
 async function showPoint(lat, lon) {
   map.flyTo({ center: [lon, lat], zoom: 15 });
+  setUrl({ lat: lat.toFixed(6), lon: lon.toFixed(6) });
   const r = await api('ponto', { lat, lon });
-  new maplibregl.Marker({ color: css('--brand') }).setLngLat([lon, lat]).addTo(map);
-  if (r.n) return showImovel(r.imoveis[0].cod_imovel, r.n);
+  marker?.remove();
+  marker = new maplibregl.Marker({ color: css('--brand') }).setLngLat([lon, lat]).addTo(map);
+  if (r.n) { keepUrl = true; try { return await showImovel(r.imoveis[0].cod_imovel, r.n); } finally { keepUrl = false; } }
   $('info').innerHTML = `<div class="card">Nenhum imóvel do CAR cobre este ponto.</div>`;
 }
+
+// "Which CAR is where I stand?": the device's position, sent only to /ponto and never stored.
+$('aqui').onclick = () => {
+  if (!navigator.geolocation) { $('info').innerHTML = '<div class="card">Este navegador não informa a localização.</div>'; return; }
+  $('aqui').disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    p => { $('aqui').disabled = false; showPoint(p.coords.latitude, p.coords.longitude); },
+    e => { $('aqui').disabled = false;
+           $('info').innerHTML = `<div class="card">${e.code === 1 ? 'A localização foi negada. Permita o acesso no navegador ou digite a coordenada na busca.' : 'Não foi possível obter a localização.'}</div>`; },
+    { enableHighAccuracy: true, timeout: 15000 });
+};
 
 searchBox($('q'), v => {
   if (v.tipo === 'ponto') showPoint(v.lat, v.lon);
@@ -339,6 +410,7 @@ searchBox($('q'), v => {
 
 async function applyUrl() {
   const u = new URLSearchParams(location.search);
+  if (['qual', 'soc', 'eudr', 'decl'].includes(u.get('modo'))) setMode(u.get('modo'));
   if (u.get('imovel')) return showImovel(u.get('imovel'), 1, true);
   if (u.get('lat') && u.get('lon')) return showPoint(+u.get('lat'), +u.get('lon'));
   if (u.get('municipio')) {

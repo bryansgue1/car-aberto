@@ -42,7 +42,9 @@ def buscar_imoveis(uf: str | None = None, municipio: str | None = None, condicao
                    limite: int = 20) -> dict:
     """Lista imóveis filtrados. condicao aceita trecho (ex.: 'notificação', 'conformidade',
     'aguardando'). desde = AAAA-MM-DD (atualizados a partir da data).
-    problema = quase_identico | contido_em_outro | geometria_invalida | sobreposicao | contem_outros.
+    problema = quase_identico | contido_em_outro | geometria_invalida | sobreposicao | contem_outros |
+    embargo | desmatamento | desmatamento_pos2019 | terra_indigena | quilombola | unidade_conservacao |
+    floresta_publica_b | app_a_recompor | deficit_reserva_legal | desmatamento_pos_eudr.
     nota_max = nota de qualidade máxima (0-100). Retorna o total e uma amostra."""
     return get("/imoveis", uf=uf, municipio=municipio, condicao=condicao, tipo=tipo, desde=desde,
                area_min=area_min, area_max=area_max, problema=problema, nota_max=nota_max,
@@ -63,6 +65,24 @@ def verificar_lote(codigos: list[str] | None = None, pontos: list[dict] | None =
     r = httpx.post(f"{API}/lote", json={"codigos": codigos or [], "pontos": pontos or []}, timeout=120)
     r.raise_for_status()
     return r.json()
+
+
+@mcp.tool()
+def verificar_eudr(codigos: list[str]) -> dict:
+    """Triagem pelo Regulamento Europeu de Desmatamento (EUDR, corte 31/12/2020) de um ou mais
+    imóveis: desmatamento PRODES após o corte, período incerto (PRODES 2021), alertas DETER recentes,
+    embargos e áreas protegidas. Para exportar à UE, o GeoJSON TRACES NT de cada imóvel está em
+    /eudr/traces/<cod_imovel>.geojson."""
+    r = httpx.post(f"{API}/eudr/lote", json={"codigos": codigos}, timeout=120)
+    r.raise_for_status()
+    return r.json()
+
+
+@mcp.tool()
+def fontes() -> dict:
+    """De onde vem cada dado: endereço oficial, data da coleta, número de registros e SHA-256 do
+    arquivo usado, por estado. Use para citar a fonte e a data de uma resposta."""
+    return get("/fontes")
 
 
 @mcp.tool()

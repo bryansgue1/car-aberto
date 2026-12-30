@@ -42,6 +42,23 @@ CAMPOS = {
     "deter_ha": "CAR Aberto: hectares desses alertas DETER dentro do imóvel (corte raso, com vegetação e mineração; "
                 "degradação e cicatriz de queimada ficam de fora). Conta a partir de 1 ha.",
     "deter_ultimo": "CAR Aberto: data da imagem do alerta DETER mais recente dentro do imóvel.",
+    "desmat_pos_eudr_ha": "CAR Aberto: hectares de desmatamento PRODES dentro do imóvel com certeza posteriores a "
+                          "31/12/2020, o marco do Regulamento Europeu de Desmatamento (EUDR): PRODES 2022 em diante. "
+                          "O PRODES mapeia vegetação nativa de qualquer tipo; o EUDR trata de floresta. Conta a partir de 1 ha.",
+    "desmat_eudr_incerto_ha": "CAR Aberto: hectares do PRODES 2021 vistos em imagem posterior a 31/12/2020: o "
+                              "desmatamento ocorreu entre 01/08/2020 e a data da imagem, e as fontes públicas não dizem "
+                              "se foi antes ou depois do marco do EUDR. Os vistos até 31/12/2020 ficam fora.",
+    "rl_ha": "Declarado no CAR: hectares de Reserva Legal (proposta, averbada ou aprovada e não averbada), "
+             "somando cada hectare uma vez. Fonte: camadas temáticas da consulta pública do Sicar.",
+    "vegetacao_nativa_ha": "Declarado no CAR: hectares de remanescente de vegetação nativa.",
+    "consolidada_ha": "Declarado no CAR: hectares de área rural consolidada (uso anterior a 22/07/2008, Lei 12.651, art. 3º).",
+    "app_ha": "Declarado no CAR: hectares de Área de Preservação Permanente (rios, nascentes, lagos, topos de morro, "
+              "veredas, manguezais e as demais camadas de APP), somando cada hectare uma vez.",
+    "app_recompor_ha": "Declarado no CAR: hectares da faixa de APP a recompor em área consolidada (art. 61-A da Lei "
+                       "12.651), desenhada pelo próprio Sicar (camadas 'escadinha').",
+    "rl_deficit_min_ha": "CAR Aberto: quanto falta, no mínimo, para a Reserva Legal chegar a 20% do imóvel (art. 12, II), "
+                         "descontando também toda a APP declarada (o art. 15 permite contá-la). Só fora da Amazônia "
+                         "Legal, onde o mínimo é um número único, e só acima de 4 módulos fiscais (art. 67).",
     "parecer": "CAR Aberto, só na verificação em lote, pelo Manual de Crédito Rural, seção 2-9: impedimento (CAR "
                "cancelado ou suspenso, embargo, terra indígena homologada ou regularizada, quilombo titulado, floresta "
                "pública tipo B acima de 15 módulos fiscais), condicionado (desmatamento após 31/07/2019, unidade de "

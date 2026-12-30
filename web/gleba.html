@@ -6,7 +6,7 @@
 <title>Verificar gleba — CAR Aberto</title>
 <meta name="description" content="Envie o polígono da gleba financiada (KML, GeoJSON ou Shapefile) e veja em que imóvel do CAR ela está, quanto fica fora e o que há sobre ela: embargos, desmatamento, terras indígenas, quilombos e unidades de conservação.">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   .work { padding-top: 32px; padding-bottom: 60px; }
   .in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px; align-items: stretch; margin-bottom: 28px; }
@@ -48,7 +48,7 @@
 </main>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script type="module">
-import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261218j';
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261229b';
 chrome();
 const $ = id => document.getElementById(id);
 const COR = { impedimento: '--st-bad', condicionado: '--st-cond', atencao: '--st-warn', ok: '--st-ok' };

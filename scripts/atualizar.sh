@@ -1,15 +1,21 @@
 #!/bin/sh
 # Daily refresh, one state at a time: download, snapshot, diff, quality, profiles, history.
-# Env: UFS (space-separated, default all 27), DATA (default /data), INTERVALO (seconds, default 86400).
+# Env: UFS (space-separated, default all 27), DATA (default /data), INTERVALO (seconds, default 86400; 0 = one pass).
 set -u
 UFS="${UFS:-ac al am ap ba ce df es go ma mg ms mt pa pb pe pi pr rj rn ro rr rs sc se sp to}"
 DATA="${DATA:-/data}"
 for d in snap prev mudancas qualidade conflitos perfis historico historico_versoes municipios consulta raw; do mkdir -p "$DATA/$d"; done
 while true; do
   HOJE=$(date +%F)
+  # Slave-labour employers register (MTE), published every few months: weekly or when missing.
+  if [ ! -f "$DATA/lista_suja.json" ] || [ "$(date +%u)" = 1 ]; then
+    python scripts/lista_suja.py "$DATA" || echo "lista_suja failed"
+  fi
   for uf in $UFS; do
     raw="$DATA/raw/$HOJE/$uf"
     python scripts/baixar_wfs.py "sicar_imoveis_$uf" "$raw" || { echo "$uf: download failed"; rm -rf "$raw"; continue; }
+    # Keep what the download cost (bytes, requests, errors, minutes): the baseline the API reports.
+    mkdir -p "$DATA/sicar_download" && cp "$raw/sicar_imoveis_$uf.resumo.json" "$DATA/sicar_download/$uf.json" 2>/dev/null
     python scripts/ingerir.py "$raw" "sicar_imoveis_$uf" "$DATA/snap/$uf.parquet.tmp" ||
       { echo "$uf: ingest failed"; rm -rf "$raw"; continue; }
     if [ -f "$DATA/snap/$uf.parquet" ]; then
@@ -54,9 +60,16 @@ while true; do
       python scripts/areas.py "$uf" "$DATA/snap/$uf.parquet" "$DATA" || echo "$uf: areas failed"
       rm -rf "$DATA/raw_areas/$uf"
     fi
+    # Themes declared in Sicar (Legal Reserve, APP, native vegetation): weekly or when missing.
+    if [ ! -f "$DATA/temas/$uf.parquet" ] || [ "$(date +%u)" = 1 ]; then
+      rm -rf "$DATA/raw_temas/$uf"
+      python scripts/temas.py "$uf" "$DATA/snap/$uf.parquet" "$DATA" || echo "$uf: temas failed"
+      rm -rf "$DATA/raw_temas/$uf"
+    fi
     # The API reads only this pre-joined file; rebuild it after any layer changed.
     python scripts/consolidar.py "$uf" "$DATA" || echo "$uf: consolidar failed"
     rm -rf "$DATA/raw/$HOJE"
   done
+  [ "${INTERVALO:-86400}" = 0 ] && break  # INTERVALO=0: one pass, then exit
   sleep "${INTERVALO:-86400}"
 done

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acessibilidade — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
+<style>
+  main { max-width: 820px; padding-top: 40px; }
+  section { padding: 6px 0 22px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+  section:last-of-type { border-bottom: 0; }
+  section p, section li { color: var(--ink-2); }
+  ul { padding-left: 1.2em; margin: 0 0 1em; }
+  li { margin-bottom: 6px; }
+  .card.notice { border-left: 4px solid var(--accent); margin: 18px 0 30px; }
+  .card.notice p { margin: 0; }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Transparência</div>
+  <h1>Acessibilidade</h1>
+  <p class="lead">O CAR Aberto busca atender às Diretrizes de Acessibilidade para Conteúdo Web (WCAG) 2.2, nível AA,
+    e ao Modelo de Acessibilidade em Governo Eletrônico (eMAG).</p>
+</div></header>
+<main class="wrap">
+
+  <section>
+    <h2>O que o site oferece</h2>
+    <ul>
+      <li><b>Libras:</b> o tradutor VLibras, do Governo Federal, aparece no canto da tela em todas as páginas e traduz o
+        texto selecionado para a Língua Brasileira de Sinais.</li>
+      <li><b>Teclado:</b> todas as funções podem ser usadas sem mouse. A tecla Tab mostra o link “Ir para o conteúdo”, que
+        pula o menu.</li>
+      <li><b>Leitores de tela:</b> páginas com regiões marcadas (cabeçalho, navegação, conteúdo, rodapé), campos com
+        rótulo e respostas do assistente anunciadas assim que chegam.</li>
+      <li><b>Contraste e modo escuro:</b> cores com contraste mínimo de 4,5:1 para texto; o site segue o modo claro ou
+        escuro do aparelho.</li>
+      <li><b>Mapa:</b> tudo o que o mapa mostra também está em texto: a ficha do imóvel, o painel do município e as
+        tabelas para download. A busca aceita endereço por código, município, coordenada ou link de mapa.</li>
+      <li><b>Linguagem simples:</b> o dicionário de dados e a ajuda explicam cada termo do CAR sem jargão.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Como verificamos</h2>
+    <p>Cada versão passa por uma auditoria automática com o axe-core (regras WCAG 2.0, 2.1 e 2.2, níveis A e AA) em
+      todas as páginas, nos modos claro e escuro. Resultado da última verificação: <b>14 páginas, modos claro e escuro, nenhuma violação (29/12/2026)</b>.</p>
+    <p>A auditoria automática não encontra todos os problemas. O tradutor VLibras e o desenho do mapa vêm de terceiros e
+      ficam fora dela; o conteúdo do mapa está repetido em texto ao lado.</p>
+  </section>
+
+  <section>
+    <h2>Encontrou uma barreira?</h2>
+    <p>Abra uma issue no repositório público do projeto descrevendo a página e o que aconteceu. Problemas de
+      acessibilidade têm prioridade.</p>
+  </section>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261229b';
+chrome();
+</script>
+</body>
+</html>

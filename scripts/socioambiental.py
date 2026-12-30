@@ -13,6 +13,14 @@ rural-credit cut-off (Manual de Crédito Rural 2-9, item 17), is year >= 2020
 exactly. The Forest Code mark of 22/07/2008 (Lei 12.651/2012, art. 3) falls
 nine days before PRODES 2009 begins, so year >= 2009 approximates it.
 
+EU Deforestation Regulation (Reg. 2023/1115, applying from 30/12/2026 under Reg. 2025/2650): the
+cut-off is 31/12/2020. PRODES year 2022 onward (from 01/08/2021) is after it for certain. Year 2021
+straddles it, and each polygon's image_date (the scene where the clearing was first seen) splits it:
+seen on or before 31/12/2020, the clearing predates the cut-off; seen later, it happened between
+01/08/2020 and that date, which no public layer narrows further: reported apart as uncertain.
+PRODES maps the loss of native vegetation of every kind, forest or not, and the EUDR asks about
+forest (FAO definition): a hit is a reason to verify, not a finding of non-compliance.
+
 Usage: socioambiental.py <uf> <snap.parquet> <data_dir>
 Writes <data_dir>/embargos/<uf>.parquet, <data_dir>/prodes/<uf>.parquet and
 <data_dir>/socioambiental/<uf>.parquet (one row per cod_imovel with any hit).
@@ -41,6 +49,8 @@ PRODES = ["prodes-caatinga-nb:yearly_deforestation", "prodes-mata-atlantica-nb:y
           "prodes-pantanal-nb:yearly_deforestation", "prodes-amazon-nb:yearly_deforestation_biome"]
 MARCO_ANO = 2009  # first PRODES year entirely after 22/07/2008
 MCR_ANO = 2020    # first PRODES year entirely after 31/07/2019: the rural-credit cut-off (MCR 2-9, item 17)
+EUDR_ANO = 2022   # first PRODES year entirely after 31/12/2020, the EUDR cut-off
+EUDR_CORTE = "2020-12-31"
 # Thresholds that separate a real hit from boundary noise between independently drawn polygons:
 DESMAT_MIN_HA = 1.0      # PRODES maps clearings from about 1 ha; less inside a record is misalignment
 EMB_MIN_HA = 0.1         # an embargo counts if it overlaps the record by at least 0.1 ha...
@@ -167,10 +177,11 @@ def main(uf, snap, data):
     emb_sql = " UNION ALL ".join(parts) or "SELECT NULL::VARCHAR orgao, NULL::VARCHAR termo, NULL::DATE data, NULL::VARCHAR descricao, NULL::VARCHAR situacao, NULL::GEOMETRY geom WHERE false"
     con.execute(f"CREATE TABLE emb AS {emb_sql}")
 
-    prodes_sql = (f"""SELECT year::DOUBLE::INTEGER AS ano, source AS fonte, {poligono("ST_GeomFromText(geom)")} AS geom
+    prodes_sql = (f"""SELECT year::DOUBLE::INTEGER AS ano, source AS fonte, try_cast(left(image_date, 10) AS DATE) AS data_imagem,
+                             {poligono("ST_GeomFromText(geom)")} AS geom
                       FROM {read_csv_wfs(f'{raw}/prodes_*.csv')} WHERE geom IS NOT NULL AND geom <> ''"""
                   if have("prodes_*.csv")
-                  else "SELECT NULL::INTEGER ano, NULL::VARCHAR fonte, NULL::GEOMETRY geom WHERE false")
+                  else "SELECT NULL::INTEGER ano, NULL::VARCHAR fonte, NULL::DATE data_imagem, NULL::GEOMETRY geom WHERE false")
     con.execute(f"CREATE TABLE prodes AS {prodes_sql}")
     for t in ("emb", "prodes"):
         con.execute(f"COPY (SELECT * EXCLUDE geom, ST_AsWKB(geom) AS geometry FROM {t}) "
@@ -191,20 +202,33 @@ def main(uf, snap, data):
     con.execute(f"""
         CREATE TABLE d AS
         WITH x AS (
-            SELECT i.cod_imovel, p.ano, sum(ST_Area_Spheroid(ST_Intersection(i.geom, p.geom))) / 1e4 AS ha
+            SELECT i.cod_imovel, p.ano,
+                   -- EUDR period: 'pos' certainly after 31/12/2020, 'incerto' PRODES 2021 seen after it
+                   CASE WHEN p.ano >= {EUDR_ANO} THEN 'pos'
+                        WHEN p.ano = {EUDR_ANO - 1} AND p.data_imagem > DATE '{EUDR_CORTE}' THEN 'incerto' END AS eudr,
+                   sum(ST_Area_Spheroid(ST_Intersection(i.geom, p.geom))) / 1e4 AS ha
             FROM im i JOIN prodes p ON ST_Intersects(i.geom, p.geom)
-            GROUP BY 1, 2)
+            GROUP BY 1, 2, 3),
+        por_ano AS (
+            SELECT cod_imovel, list({{'ano': ano, 'ha': round(ha, 2)}} ORDER BY ano) AS desmat_por_ano
+            FROM (SELECT cod_imovel, ano, sum(ha) AS ha FROM x GROUP BY 1, 2) GROUP BY 1)
         SELECT cod_imovel, round(sum(ha), 2) AS desmat_pos2008_ha,
                round(CASE WHEN sum(ha) FILTER (WHERE ano >= {MCR_ANO}) >= {DESMAT_MIN_HA}
                           THEN sum(ha) FILTER (WHERE ano >= {MCR_ANO}) ELSE 0 END, 2) AS desmat_pos2019_ha,
-               max(ano) AS desmat_ultimo_ano,
-               list({{'ano': ano, 'ha': round(ha, 2)}} ORDER BY ano) AS desmat_por_ano
-        FROM x GROUP BY 1 HAVING sum(ha) >= {DESMAT_MIN_HA}""")
+               round(CASE WHEN sum(ha) FILTER (WHERE eudr = 'pos') >= {DESMAT_MIN_HA}
+                          THEN sum(ha) FILTER (WHERE eudr = 'pos') ELSE 0 END, 2) AS desmat_pos_eudr_ha,
+               round(CASE WHEN sum(ha) FILTER (WHERE eudr = 'incerto') >= {DESMAT_MIN_HA}
+                          THEN sum(ha) FILTER (WHERE eudr = 'incerto') ELSE 0 END, 2) AS desmat_eudr_incerto_ha,
+               max(ano) AS desmat_ultimo_ano, any_value(desmat_por_ano) AS desmat_por_ano
+        FROM x JOIN por_ano USING (cod_imovel) GROUP BY 1 HAVING sum(ha) >= {DESMAT_MIN_HA}""")
     con.execute(f"""
         COPY (SELECT coalesce(e.cod_imovel, d.cod_imovel) AS cod_imovel,
                      coalesce(len(e.embargos), 0) AS embargos_n, e.embargos,
                      coalesce(d.desmat_pos2008_ha, 0) AS desmat_pos2008_ha,
-                     coalesce(d.desmat_pos2019_ha, 0) AS desmat_pos2019_ha, d.desmat_ultimo_ano, d.desmat_por_ano
+                     coalesce(d.desmat_pos2019_ha, 0) AS desmat_pos2019_ha,
+                     coalesce(d.desmat_pos_eudr_ha, 0) AS desmat_pos_eudr_ha,
+                     coalesce(d.desmat_eudr_incerto_ha, 0) AS desmat_eudr_incerto_ha,
+                     d.desmat_ultimo_ano, d.desmat_por_ano
               FROM e FULL OUTER JOIN d USING (cod_imovel))
         TO '{data}/socioambiental/{uf}.parquet.tmp' (FORMAT parquet)""")
     print(con.execute(f"""SELECT count(*), sum((embargos_n > 0)::INT), sum((desmat_pos2008_ha > 0)::INT)

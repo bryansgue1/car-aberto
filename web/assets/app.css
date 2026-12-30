@@ -178,3 +178,12 @@ body[data-flush] .site-footer { margin-top: 0; }
 .pa svg { width: 16px; height: 16px; flex: none; }
 .pa.impedimento { color: var(--st-bad); } .pa.condicionado { color: var(--st-cond); } .pa.atencao { color: var(--st-warn); }
 .pa.ok { color: var(--st-ok); } .pa.nao_encontrado { color: var(--st-none); }
+
+/* Skip link: off screen until it receives keyboard focus. */
+.skip { position: absolute; left: 8px; top: -60px; z-index: 1000; padding: 10px 14px; border-radius: 8px;
+        background: var(--brand, #1f5a40); color: #fff; font-weight: 600; text-decoration: none; }
+.skip:focus { top: 8px; outline: 3px solid var(--ipe, #f2c230); outline-offset: 2px; }
+
+/* Stale-copy notice under the header. */
+.stale { background: #fff4d6; color: #5a4300; border-bottom: 1px solid #e9cf86; padding: 8px 16px; font-size: .9rem; text-align: center; }
+@media (prefers-color-scheme: dark) { .stale { background: #3a3014; color: #f5dc9a; border-color: #5c4b1c; } }

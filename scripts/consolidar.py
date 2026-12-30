@@ -22,6 +22,7 @@ def main(uf, data):
     uf = uf.lower()
     has = lambda d: Path(data, d, f"{uf}.parquet").exists()
     src = lambda d: f"read_parquet('{data}/{d}/{uf}.parquet')"
+    colunas = lambda d: {r[0] for r in duckdb.sql(f"DESCRIBE SELECT * FROM {src(d)}").fetchall()}
     out = Path(data, "consulta"); out.mkdir(parents=True, exist_ok=True)
     tmp = out / f"{uf}.duckdb.tmp"
     tmp.unlink(missing_ok=True)
@@ -54,6 +55,11 @@ def main(uf, data):
                 "NULL::INT AS desmat_ultimo_ano",
                 "NULL::STRUCT(orgao VARCHAR, termo VARCHAR, data DATE, descricao VARCHAR, sobreposicao_ha DOUBLE)[] AS embargos",
                 "NULL::STRUCT(ano INTEGER, ha DOUBLE)[] AS desmat_por_ano"]
+    # EU Deforestation Regulation split (socioambiental.py); files written before it lack the columns.
+    tem_eudr = has("socioambiental") and "desmat_pos_eudr_ha" in colunas("socioambiental")
+    sel += (["coalesce(so.desmat_pos_eudr_ha, 0) AS desmat_pos_eudr_ha",
+             "coalesce(so.desmat_eudr_incerto_ha, 0) AS desmat_eudr_incerto_ha"] if tem_eudr else
+            ["NULL::DOUBLE AS desmat_pos_eudr_ha", "NULL::DOUBLE AS desmat_eudr_incerto_ha"])
     if has("deter"):
         sel += ["coalesce(dt.deter_n, 0) AS deter_n", "coalesce(dt.deter_ha, 0) AS deter_ha", "dt.deter_ultimo",
                 "dt.deter"]
@@ -61,6 +67,11 @@ def main(uf, data):
     else:
         sel += ["0 AS deter_n", "0.0 AS deter_ha", "NULL::DATE AS deter_ultimo",
                 "NULL::STRUCT(data DATE, classe VARCHAR, ha DOUBLE)[] AS deter"]
+    TEMAS = ("rl_ha", "vegetacao_nativa_ha", "consolidada_ha", "app_ha", "app_recompor_ha", "rl_deficit_min_ha")
+    if has("temas"):  # themes declared in Sicar (temas.py)
+        sel += [f"tm.{c}" for c in TEMAS]; joins.append(f"LEFT JOIN {src('temas')} tm USING (cod_imovel)")
+    else:
+        sel += [f"NULL::DOUBLE AS {c}" for c in TEMAS]
     if has("areas"):
         sel.append("ar.areas_restritas"); joins.append(f"LEFT JOIN {src('areas')} ar USING (cod_imovel)")
     else:

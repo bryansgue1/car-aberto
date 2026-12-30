@@ -5,6 +5,7 @@ Env: CAR_DATA (default dados) with consulta/ (one pre-joined, R-tree indexed <uf
 state, built by scripts/consolidar.py), mudancas/ and historico_versoes/.
 """
 import glob
+import hashlib
 import io
 import json
 import os
@@ -26,11 +27,17 @@ CONS_DIR, MUD_DIR, VERS_DIR = (f"{DATA}/{d}" for d in ("consulta", "mudancas", "
 COLS = ("cod_imovel, uf, municipio, cod_municipio_ibge, status_imovel, condicao, tipo_imovel, "
         "area_ha, modulos_fiscais, dat_criacao, data_atualizacao, nota_qualidade, quase_identico, "
         "contido_em_outro, contem_outros, sobreposicao_pct, geometria_invalida, perfil, "
-        "embargos_n, desmat_pos2008_ha, desmat_pos2019_ha, desmat_ultimo_ano, deter_n, deter_ha, deter_ultimo")
+        "embargos_n, desmat_pos2008_ha, desmat_pos2019_ha, desmat_ultimo_ano, deter_n, deter_ha, deter_ultimo, "
+        "desmat_pos_eudr_ha, desmat_eudr_incerto_ha, rl_ha, vegetacao_nativa_ha, consolidada_ha, app_ha, "
+        "app_recompor_ha, rl_deficit_min_ha")
+# Columns added after the first deploys: typed NULLs until each state's database is rebuilt.
+NOVAS = {c: "DOUBLE" for c in ("desmat_pos_eudr_ha", "desmat_eudr_incerto_ha", "rl_ha", "vegetacao_nativa_ha",
+                               "consolidada_ha", "app_ha", "app_recompor_ha", "rl_deficit_min_ha")}
 DETALHE = "embargos, desmat_por_ano, areas_restritas, deter"  # lists: only on the single-record endpoint
 AREA_CAMADAS = ("terra_indigena", "quilombola", "unidade_conservacao", "floresta_publica_b")
 PROBLEMAS = ("quase_identico", "contido_em_outro", "geometria_invalida", "sobreposicao", "contem_outros",
-             "embargo", "desmatamento", "desmatamento_pos2019") + AREA_CAMADAS
+             "embargo", "desmatamento", "desmatamento_pos2019", "desmatamento_pos_eudr", "app_a_recompor",
+             "deficit_reserva_legal") + AREA_CAMADAS
 MUDOU = {  # transitions seen between daily snapshots
     "analisado": "condicao_depois LIKE 'Analisado%' AND coalesce(condicao_antes, '') NOT LIKE 'Analisado%'",
     "notificado": "condicao_depois = 'Analisado, aguardando atendimento a notificação' "
@@ -50,15 +57,50 @@ MIME = {"csv": "text/csv; charset=utf-8", "parquet": "application/vnd.apache.par
 app = FastAPI(title="CAR Aberto", version="0.1.0",
               description="Consultas pontuais ao Cadastro Ambiental Rural sem baixar a base inteira.")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
-                   expose_headers=["Server-Timing"])
+                   expose_headers=["Server-Timing", "ETag", "X-Bytes-Saved", "X-Total", "X-Partes"])
+
+# GET answers change only when a state's database (or the daily change log) is rebuilt: the
+# ETag is that version plus the URL, so a client that already has the answer gets 304 with no body
+# and no query is run. Static pages keep their own ETags.
+_API_GET = ("/ponto", "/imovel/", "/imoveis", "/estatisticas", "/mudancas", "/saude", "/fila", "/painel",
+            "/linha-do-tempo", "/dicionario", "/busca", "/fontes", "/eudr/", "/tiles/", "/municipios", "/lista-suja")
+# (not /relatorio/: every PDF registers its own receipt code, so each request must reach it)
+
+
+def _versao_dados():
+    mud = max((os.path.getmtime(f) for f in glob.glob(f"{MUD_DIR}/*.parquet")), default=0)
+    return f"{layers()}{mud}"
+
+
+def sicar_bytes(uf):
+    """Bytes the last full download of this state's layer from Sicar took (scripts/baixar_wfs.py)."""
+    try:
+        with open(f"{DATA}/sicar_download/{uf.lower()}.json") as f:
+            return json.load(f)["bytes"]
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 @app.middleware("http")
 async def server_timing(request, call_next):
-    """Time spent in the server, apart from the network (shown on the home page)."""
+    """Time spent in the server, apart from the network (shown on the home page); ETag/304 on data
+    GETs; X-Bytes-Saved: how much less than downloading the whole state from Sicar this answer moved."""
     t0 = time.perf_counter()
+    path = request.url.path
+    etag = None
+    if request.method == "GET" and path.startswith(_API_GET):
+        etag = 'W/"' + hashlib.sha1(f"{_versao_dados()}|{request.url.path}?{request.url.query}".encode()).hexdigest()[:20] + '"'
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers={"ETag": etag})
     resp = await call_next(request)
     resp.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - t0) * 1000:.1f}"
+    if etag and resp.status_code == 200:
+        resp.headers["ETag"] = etag
+        uf = (path.split("/")[-1][:2] if path.startswith(("/imovel/", "/eudr/"))
+              else request.query_params.get("uf"))
+        n, total = resp.headers.get("content-length"), sicar_bytes(uf) if uf else None
+        if n and total:
+            resp.headers["X-Bytes-Saved"] = str(max(0, total - int(n)))
     return resp
 
 _lock = threading.Lock()
@@ -108,7 +150,9 @@ def _connect(files):
         for t in EXTRA:
             if t in have:
                 extra[t].append(f"SELECT * FROM s{i}.{t}")
-    # BY NAME: a state built before a column was added still lines up (missing columns are NULL).
+    # BY NAME: a state built before a column was added still lines up (missing columns are NULL);
+    # the empty typed SELECT keeps every column present even if no state has it yet.
+    parts.append("SELECT " + ", ".join(f"NULL::{t} AS {c}" for c, t in NOVAS.items()) + " WHERE false")
     con.execute("CREATE VIEW imoveis AS " + " UNION ALL BY NAME ".join(parts))
     for t, schema in EXTRA.items():  # empty, typed views for states built before a table existed
         vazio = "SELECT " + ", ".join(f"NULL::{tipo} AS {c}" for c, tipo in schema) + " WHERE false"
@@ -163,8 +207,20 @@ def imovel(cod_imovel: str, geometria: bool = True):
 
 
 def filtro(uf, municipio, condicao, tipo, desde, area_min, area_max,
-           nota_max=None, problema=None, perfil=None, mudou_para=None, mudou_desde=None):
+           nota_max=None, problema=None, perfil=None, mudou_para=None, mudou_desde=None,
+           mf_min=None, mf_max=None, status=None, bbox=None, criado_desde=None, criado_ate=None):
     where, params = [], []
+    if bbox:  # oeste,sul,leste,norte in degrees; the bounding-box columns prune before the exact test
+        o, s_, l, n = bbox
+        where.append("xmax >= ? AND xmin <= ? AND ymax >= ? AND ymin <= ? "
+                     "AND ST_Intersects(geom, ST_MakeEnvelope(?, ?, ?, ?))")
+        params += [o, l, s_, n, o, s_, l, n]
+    for col, op, val in (("modulos_fiscais", ">=", mf_min), ("modulos_fiscais", "<=", mf_max),
+                         ("dat_criacao", ">=", criado_desde), ("dat_criacao", "<=", criado_ate)):
+        if val is not None:
+            where.append(f"{col} {op} ?"); params.append(val)
+    if status:
+        where.append("status_imovel = ?"); params.append(status.upper())
     if mudou_para:
         if not glob.glob(f"{MUD_DIR}/*.parquet"):
             where.append("false")
@@ -184,6 +240,12 @@ def filtro(uf, municipio, condicao, tipo, desde, area_min, area_max,
         where.append("desmat_pos2008_ha > 0")
     elif problema == "desmatamento_pos2019":
         where.append("desmat_pos2019_ha > 0")
+    elif problema == "desmatamento_pos_eudr":
+        where.append("desmat_pos_eudr_ha >= 1")
+    elif problema == "app_a_recompor":
+        where.append("app_recompor_ha > 0")
+    elif problema == "deficit_reserva_legal":
+        where.append("rl_deficit_min_ha > 0")
     elif problema in AREA_CAMADAS:
         where.append("list_contains(list_transform(coalesce(areas_restritas, []), lambda a: a.camada), ?)")
         params.append(problema)
@@ -219,14 +281,28 @@ def imoveis(uf: str | None = None, municipio: str | None = None, condicao: str |
             mudou_para: str | None = Query(None, pattern="^(" + "|".join(MUDOU) + ")$",
                                            description="só imóveis que mudaram para esta situação..."),
             mudou_desde: date | None = Query(None, description="...a partir desta data (padrão: últimos 30 dias)"),
+            mf_min: float | None = Query(None, ge=0, description="módulos fiscais mínimos"),
+            mf_max: float | None = Query(None, ge=0, description="módulos fiscais máximos (4 = pequena propriedade)"),
+            status: str | None = Query(None, pattern="^(AT|PE|SU|CA|at|pe|su|ca)$",
+                                       description="status do imóvel: AT ativo, PE pendente, SU suspenso, CA cancelado"),
+            bbox: str | None = Query(None, description="retângulo oeste,sul,leste,norte em graus, ex.: -35.6,-6.6,-35.5,-6.5"),
+            criado_desde: date | None = Query(None, description="versão atual criada a partir desta data"),
+            criado_ate: date | None = Query(None, description="versão atual criada até esta data"),
             formato: str = Query("json", pattern="^(" + "|".join(FORMATOS) + ")$",
                                  description="json (paginado) ou um arquivo: csv, xlsx, parquet, geojson, gpkg, shp (zip)"),
             limite: int = Query(100, ge=1, le=MAX_EXPORT,
                                 description=f"até {MAX_LIMIT} em json; até {MAX_EXPORT} nos arquivos"),
             offset: int = Query(0, ge=0)):
     """Filtered extract: only the slice asked for, in the format asked for."""
+    caixa = None
+    if bbox:
+        try:
+            caixa = [float(x) for x in bbox.split(",")]
+            assert len(caixa) == 4 and caixa[0] < caixa[2] and caixa[1] < caixa[3]
+        except (ValueError, AssertionError):
+            raise HTTPException(422, "bbox = oeste,sul,leste,norte (oeste < leste, sul < norte)")
     w, p = filtro(uf, municipio, condicao, tipo, desde, area_min, area_max, nota_max, problema, perfil,
-                  mudou_para, mudou_desde)
+                  mudou_para, mudou_desde, mf_min, mf_max, status, caixa, criado_desde, criado_ate)
     total = db().execute(f"SELECT count(*) FROM imoveis{w}", p).fetchall()[0][0]
     if formato == "json" and limite > MAX_LIMIT:
         raise HTTPException(422, f"em json o limite é {MAX_LIMIT} por página; para mais, peça um arquivo")
@@ -357,6 +433,7 @@ class Lote(BaseModel):
 LOTE_COLS = ("cod_imovel, municipio, uf, status_imovel, condicao, area_ha, modulos_fiscais, "
              "data_atualizacao, nota_qualidade, quase_identico, contido_em_outro, sobreposicao_pct, "
              "embargos_n, desmat_pos2008_ha, desmat_pos2019_ha, desmat_ultimo_ano, deter_n, deter_ha, deter_ultimo, "
+             "desmat_pos_eudr_ha, desmat_eudr_incerto_ha, rl_ha, app_ha, app_recompor_ha, rl_deficit_min_ha, "
              "embargos, areas_restritas")
 
 
@@ -410,7 +487,9 @@ def lote(req: Lote, formato: str = Query("json", pattern="^(json|csv|xlsx)$")):
 def saude():
     n, ufs, atual = db().execute(
         "SELECT count(*), list(DISTINCT uf ORDER BY uf), max(data_atualizacao) FROM imoveis").fetchall()[0]
-    return {"imoveis": n, "ufs": ufs, "ultimo_registro": jsonable(atual)}
+    # When each state's copy was last rebuilt: a reader must know if a state stopped updating.
+    copias = {os.path.basename(f)[:2].upper(): date.fromtimestamp(t).isoformat() for f, t in layers()}
+    return {"imoveis": n, "ufs": ufs, "ultimo_registro": jsonable(atual), "copias": copias}
 
 
 # The analysis queue split for an environmental agency: what to look at first, and what is
@@ -589,6 +668,10 @@ from api.gleba import router as gleba_router  # noqa: E402
 from api.monitor import router as monitor_router  # noqa: E402
 
 app.include_router(relatorio_router)
+from api.fontes import router as fontes_router  # noqa: E402
+app.include_router(fontes_router)
+from api.eudr import router as eudr_router  # noqa: E402
+app.include_router(eudr_router)
 app.include_router(gleba_router)
 app.include_router(monitor_router)
 

@@ -40,22 +40,22 @@ CAMADA_TXT = {"terra_indigena": "Terra Indígena", "quilombola": "Território qu
               "unidade_conservacao": "Unidade de conservação", "floresta_publica_b": "Floresta pública tipo B"}
 
 
-# Attributes kept with each clipped polygon.
-ATTRS = {"embargos": "x.orgao, x.termo, CAST(x.data AS VARCHAR) AS data", "prodes": "x.ano"}
+# Attributes kept with each clipped polygon, per R-tree-indexed table (scripts/consolidar.py).
+ATTRS = {"embargos": ("embargos_geo", "orgao, termo, CAST(data AS VARCHAR) AS data"), "prodes": ("prodes_geo", "ano")}
 
 
 def recortes_feicoes(cod):
-    """Embargo and PRODES polygons clipped to the record, with their attributes."""
-    out = {"embargos": [], "prodes": []}
-    for d in out:
-        if not glob.glob(f"{DATA}/{d}/*.parquet"):
-            continue
-        out[d] = rows(f"""
-            WITH i AS (SELECT geom FROM imoveis WHERE cod_imovel = ?)
-            SELECT ST_AsGeoJSON(ST_Intersection(i.geom, ST_GeomFromWKB(x.geometry))) AS g, {ATTRS[d]}
-            FROM read_parquet('{DATA}/{d}/*.parquet') x, i
-            WHERE ST_Intersects(i.geom, ST_GeomFromWKB(x.geometry))""", [cod])
-    return out
+    """Embargo and PRODES polygons clipped to the record, with their attributes.
+
+    The record's geometry goes in as a constant so ST_Intersects becomes an R-tree scan; joining
+    against the record row instead decodes every polygon of the layer (out of memory at 400 MB)."""
+    wkt = rows("SELECT ST_AsText(geom) AS w FROM imoveis WHERE cod_imovel = ?", [cod])
+    if not wkt or not wkt[0]["w"]:
+        return {"embargos": [], "prodes": []}
+    G = "ST_GeomFromText('%s')" % wkt[0]["w"]
+    return {d: rows(f"SELECT ST_AsGeoJSON(ST_Intersection(geom, {G})) AS g, {cols} FROM {t} "
+                    f"WHERE ST_Intersects(geom, {G})", [])
+            for d, (t, cols) in ATTRS.items()}
 
 
 def recortes(cod):

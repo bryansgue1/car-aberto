@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacidade e LGPD — CAR Aberto</title>
-<link rel="stylesheet" href="assets/app.css?v=20261218j">
+<link rel="stylesheet" href="assets/app.css?v=20261229b">
 <style>
   main { max-width: 820px; padding-top: 40px; }
   section { padding: 6px 0 22px; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
@@ -77,8 +77,8 @@
       <li>Há limite de requisições por endereço, para que o serviço continue disponível para todos e não sobrecarregue a
         infraestrutura.</li>
       <li>O mapa carrega o fundo cartográfico e a imagem de satélite de serviços de terceiros (OpenFreeMap e Esri) e a
-        biblioteca do mapa de uma rede de distribuição (unpkg). Como em qualquer site, esses serviços recebem o endereço IP
-        de quem abre o mapa.</li>
+        biblioteca do mapa de uma rede de distribuição (unpkg). O tradutor de Libras é carregado do VLibras (gov.br).
+        Como em qualquer site, esses serviços recebem o endereço IP de quem abre a página.</li>
       <li>As perguntas feitas ao assistente de conversa são usadas para gerar a resposta. Não escreva nelas dados pessoais
         seus ou de terceiros.</li>
     </ul>
@@ -93,7 +93,7 @@
   </section>
 </main>
 <script type="module">
-import { chrome } from './assets/app.js?v=20261218j';
+import { chrome } from './assets/app.js?v=20261229b';
 chrome();
 </script>
 </body>

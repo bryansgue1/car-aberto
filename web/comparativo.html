@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal oficial e CAR Aberto, lado a lado — CAR Aberto</title>
+<link rel="stylesheet" href="assets/app.css?v=20261230a">
+<style>
+  main { max-width: 1100px; padding-top: 32px; }
+  table.ev { width: 100%; border-collapse: collapse; margin: 10px 0 30px; }
+  table.ev th, table.ev td { text-align: left; vertical-align: top; padding: 12px 10px; border-bottom: 1px solid var(--line); }
+  table.ev th { font-size: .85rem; color: var(--ink-2); }
+  .probe.ok { color: #17623d; font-weight: 600; } .probe.err { color: #b3261e; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .probe.ok { color: #7fd6a3; } .probe.err { color: #ff9b8f; } }
+  h2 { margin-top: 36px; }
+</style>
+</head>
+<body>
+<header class="page-top"><div class="wrap"><div class="eyebrow">Complementa o Sicar, não o substitui</div>
+  <h1>Portal oficial e CAR Aberto, lado a lado</h1>
+  <p class="lead">O Sicar continua sendo a fonte e o lugar da inscrição, da retificação e da análise. O CAR Aberto lê a camada
+    pública uma vez por dia e responde a todas as consultas sem voltar a ele. A última coluna mede, ao abrir esta página,
+    quanto cada resposta pesa e quanto o servidor leva.</p>
+</div></header>
+<main class="wrap">
+  <table class="ev"><thead><tr><th>Tarefa</th><th>Pelos canais oficiais hoje</th><th>No CAR Aberto</th><th>Medido agora</th></tr></thead>
+  <tbody><tr><td><b>Qual imóvel do CAR está neste ponto?</b></td><td>Abrir o mapa da consulta pública e procurar, ou baixar a camada do estado inteiro: em PB, cerca de 213 MB em 45 requisições ao geoserver do Sicar (medido em 3 páginas, 30/12/2026).</td><td>Uma requisição de cerca de 1 KB, com o parecer.</td><td><span class="probe" data-url="ponto?lat=-6.555&lon=-35.578">medindo…</span></td></tr><tr><td><b>Situação e restrições de um imóvel pelo código</b></td><td>Demonstrativo do imóvel, um por vez. Embargos, desmatamento, terras indígenas e autorizações ficam em outros sistemas, cada um com sua consulta.</td><td>Cerca de 2 KB: situação, parecer pelo MCR 2-9 com motivos, embargos, PRODES, DETER, MapBiomas, ASV, áreas protegidas e declaradas.</td><td><span class="probe" data-url="imovel/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365?geometria=false">medindo…</span></td></tr><tr><td><b>Imóveis analisados no último mês</b></td><td>Não há consulta. Seria preciso guardar cópias do estado em datas diferentes e compará-las.</td><td>Um filtro: o CAR Aberto compara as cópias diárias e guarda cada mudança.</td><td><span class="probe" data-url="imoveis?uf=PB&mudou_para=analisado&limite=1">medindo…</span></td></tr><tr><td><b>Imóveis com área a recompor ou Reserva Legal abaixo do mínimo</b></td><td>As áreas estão nas camadas temáticas, por polígono, sem soma por imóvel.</td><td>Um filtro, com a soma exata por imóvel.</td><td><span class="probe" data-url="imoveis?uf=PB&problema=app_a_recompor&limite=1">medindo…</span></td></tr><tr><td><b>Carteira de crédito com 10 mil imóveis</b></td><td>10 mil consultas, uma por imóvel, e o cruzamento com as outras bases feito à parte.</td><td>Uma requisição com a planilha inteira; parecer por linha em Excel, CSV ou JSON.</td><td><span class="probe muted">—</span></td></tr><tr><td><b>Relatório para o dossiê de crédito ou de fiscalização</b></td><td>Demonstrativo do Sicar, sem os cruzamentos.</td><td>PDF ou HTML com parecer, o que apresentar para cada achado e comprovante verificável.</td><td><span class="probe muted">—</span></td></tr><tr><td><b>Diligência do regulamento europeu (EUDR) e envio ao TRACES NT</b></td><td>Não há.</td><td>Triagem com corte em 31/12/2020 e GeoJSON no formato do TRACES NT.</td><td><span class="probe" data-url="eudr/PB-2505709-B619EE6CF9D444489CCE5A2C6CCA1365">medindo…</span></td></tr><tr><td><b>Perguntar em linguagem natural</b></td><td>Não há.</td><td>Assistente no site e servidor MCP para Claude, ChatGPT e modelos livres.</td><td><span class="probe muted">—</span></td></tr></tbody></table>
+  <p class="small muted">Para inscrever, retificar, responder notificação ou obter documento oficial, use o
+    <a href="https://www.car.gov.br">car.gov.br</a> e a <a href="https://consulta.car.gov.br">consulta pública</a>.</p>
+
+  <h2>O que custa manter</h2>
+  <p>Os dados da Paraíba ocupam 72 MB na cópia diária e 114 MB na base de consulta; cada processo roda com 1,5 GB de memória.
+    Um servidor comum atende vários estados. Todo o software é livre: não há licença a pagar. Cada estado puxa do Sicar
+    uma vez por dia, em vez de cada usuário puxar o estado inteiro sempre que precisa.</p>
+
+  <h2>Bem público digital: os 9 critérios da DPG Alliance</h2>
+  <table class="ev"><tbody><tr><td><b>1. Relevância para os ODS</b></td><td>ODS 15 (vida terrestre), 13 (clima) e 16 (instituições): transparência do CAR, crédito rural sustentável e fiscalização.</td></tr><tr><td><b>2. Licença aberta aprovada</b></td><td>Código sob Apache-2.0. Os dados são públicos, de órgãos federais e do MapBiomas (CC BY 4.0), e cada um é citado com a fonte.</td></tr><tr><td><b>3. Propriedade clara</b></td><td>Repositório público com autor identificado e histórico.</td></tr><tr><td><b>4. Independência de plataforma</b></td><td>Só software livre: Python, DuckDB, FastAPI, MapLibre, mapa base OpenStreetMap. Roda em qualquer servidor Linux com Docker; a imagem de satélite é opcional.</td></tr><tr><td><b>5. Documentação</b></td><td>OpenAPI navegável em /docs, dicionário de dados, guia de uso, README com instalação e métodos explicados no código.</td></tr><tr><td><b>6. Extração de dados em formatos abertos</b></td><td>Tudo sai em GeoJSON, CSV, GeoPackage, Shapefile, Parquet e OGC API – Features; sem cadastro e sem chave.</td></tr><tr><td><b>7. Privacidade e leis aplicáveis</b></td><td>LGPD: nenhum nome ou CPF/CNPJ das bases de embargos e autorizações é baixado; a carteira do banco não sai do navegador além de códigos e coordenadas.</td></tr><tr><td><b>8. Padrões e boas práticas</b></td><td>OGC API – Features, OpenAPI 3, teselas vetoriais, WCAG 2.2 AA sem violações na auditoria automática, e-PING.</td></tr><tr><td><b>9. Não causar dano por desenho</b></td><td>Nenhuma nota sobre pessoas; textos que dizem 'nada encontrado até a data', nunca 'sem problema'; limite de requisições; fonte e data em cada resposta.</td></tr></tbody></table>
+
+  <h2>Privacidade que dá para conferir</h2>
+  <p>Na <a href="carteira.html">verificação de carteira</a>, o botão "Ver exatamente o que saiu deste computador" mostra o corpo
+    inteiro da requisição: só códigos e coordenadas. A lista de trabalho escravo chega como hashes e é comparada no navegador.
+    Qualquer pessoa pode conferir na aba Rede das ferramentas do desenvolvedor (F12).</p>
+</main>
+<script type="module">
+import { chrome } from './assets/app.js?v=20261230a';
+chrome();
+for (const el of document.querySelectorAll('.probe[data-url]')) {
+  fetch(el.dataset.url, { cache: 'no-store' }).then(async r => {
+    const n = (await r.arrayBuffer()).byteLength;
+    const st = r.headers.get('server-timing')?.match(/dur=([\d.]+)/)?.[1];
+    el.textContent = r.ok ? `${(n / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} KB${st ? ' · ' + Math.round(+st) + ' ms' : ''}` : `✗ ${r.status}`;
+    el.className = 'probe ' + (r.ok ? 'ok' : 'err');
+  }).catch(() => { el.textContent = '✗ sem resposta'; el.className = 'probe err'; });
+}
+</script>
+</body>
+</html>

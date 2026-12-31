@@ -40,7 +40,7 @@ export function chrome() {
         <div class="disclaimer"><strong>CAR Aberto</strong> é um projeto independente e de código aberto.
           Não é um serviço oficial do governo. Dados públicos do Sicar / Serviço Florestal Brasileiro e malhas do IBGE,
           atualizados diariamente. Os indicadores de qualidade são calculados por nós e não substituem a análise oficial.</div>
-        <div><a href="dados.html">API e dados</a> · <a href="dicionario.html">Dicionário de dados</a> · <a href="docs">OpenAPI</a> · <a href="casos.html">Casos de uso</a> · <a href="verificar.html">Verificar comprovante</a> · <a href="evidencias.html">Evidências (Desafio 3)</a> · <a href="fontes">Fontes e versões</a> · <a href="acessibilidade.html">Acessibilidade</a> · <a href="privacidade.html">Privacidade</a></div>
+        <div><a href="dados.html">API e dados</a> · <a href="dicionario.html">Dicionário de dados</a> · <a href="docs">OpenAPI</a> · <a href="casos.html">Casos de uso</a> · <a href="verificar.html">Verificar comprovante</a> · <a href="evidencias.html">Evidências (Desafio 3)</a> · <a href="comparativo.html">Portal oficial e CAR Aberto</a> · <a href="fontes">Fontes e versões</a> · <a href="acessibilidade.html">Acessibilidade</a> · <a href="privacidade.html">Privacidade</a></div>
       </div></footer>`);
   }
   chatWidget();

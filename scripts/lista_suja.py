@@ -1,8 +1,8 @@
 """The federal register of employers caught keeping workers in conditions analogous to slavery
 (Cadastro de Empregadores, Portaria Interministerial MTE/MDHC/MIR nº 18/2024), as SHA-256 hashes.
 
-Rural credit is barred to anyone on it (Manual de Crédito Rural 2-1, item 4, as rewritten by
-Resolução CMN 5.193/2024). The register names people by CPF or CNPJ, and a bank's portfolio is
+Rural credit is barred to anyone on it (Manual de Crédito Rural 2-9, item 4, as rewritten by
+Resolução CMN 5.268/2025). The register names people by CPF or CNPJ, and a bank's portfolio is
 keyed by the same numbers. To check one against the other without the portfolio leaving the bank,
 the site serves only the hash of each listed document's digits; the page hashes the bank's numbers
 in the browser and compares. The register itself is public; hashing keeps us from re-displaying it.
@@ -32,7 +32,7 @@ def main(data):
     m = DATA.search(texto)
     if not docs or not m:
         raise SystemExit("lista_suja: layout not recognised; keeping the previous file")
-    out = {"fonte": URL, "norma": "Portaria Interministerial MTE/MDHC/MIR nº 18/2024; MCR 2-1, item 4",
+    out = {"fonte": URL, "norma": "Portaria Interministerial MTE/MDHC/MIR nº 18/2024; MCR 2-9, item 4",
            "atualizado_em": f"{m[3]}-{m[2]}-{m[1]}", "documentos": len(docs),
            "cpf": sum(len(d) == 11 for d in docs), "cnpj": sum(len(d) == 14 for d in docs),
            "hash": "sha256 dos dígitos do CPF (11) ou CNPJ (14), sem pontuação",

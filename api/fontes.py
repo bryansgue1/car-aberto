@@ -47,6 +47,27 @@ CAMADAS = {
         "resumo": "SELECT count(*) FILTER (WHERE deter_n > 0) AS imoveis_com_alerta, "
                   "max(deter_ultimo) AS dado_mais_recente FROM t",
     },
+    "socioambiental": {
+        "nome": "Autorizações de supressão de vegetação (ASV e uso alternativo do solo), cruzadas por imóvel",
+        "orgao": "IBAMA / SINAFLOR (inclui autorizações estaduais lançadas no SINAFLOR)",
+        "url": "https://pamgia.ibama.gov.br/server/rest/services/SINAFLORGEO/sinaflor_proj_externo_merge_a/MapServer/6",
+        "resumo": "SELECT count(*) FILTER (WHERE asv IS NOT NULL) AS imoveis_com_autorizacao, "
+                  "count(*) FILTER (WHERE desmat_pos2019_asv_ha > 0) AS imoveis_com_desmatamento_autorizado FROM t",
+    },
+    "mapbiomas": {
+        "nome": "Alertas de desmatamento validados (MapBiomas Alerta), cruzados por imóvel",
+        "orgao": "MapBiomas (CC BY 4.0)",
+        "url": "https://maps.alerta.mapbiomas.org/geoserver/ows (mapbiomas-alertas:dashboard-alerts)",
+        "resumo": "SELECT count(*) AS imoveis_com_alerta, max(mba_ultimo) AS dado_mais_recente FROM t",
+    },
+    "temas": {
+        "nome": "Temas declarados no CAR: Reserva Legal, APP, APP a recompor, vegetação nativa, área consolidada",
+        "orgao": "Serviço Florestal Brasileiro / MGI",
+        "url": "https://consulta.car.gov.br/geoserver/consulta_publica/wfs (arl_*, app_*, app_escadinha_*, "
+               "vegetacao_nativa, area_consolidada)",
+        "resumo": "SELECT count(*) FILTER (WHERE rl_ha > 0) AS imoveis_com_reserva_legal, "
+                  "count(*) FILTER (WHERE app_recompor_ha > 0) AS imoveis_com_app_a_recompor FROM t",
+    },
     "areas_poligonos": {
         "nome": "Terras indígenas, unidades de conservação, quilombos e florestas públicas",
         "orgao": "FUNAI, MMA (CNUC), INCRA, Serviço Florestal Brasileiro (CNFP)",
@@ -78,8 +99,11 @@ def _arquivo(camada: str, path: str) -> dict:
             return _cache[chave]
     con = duckdb.connect()
     con.execute(f"CREATE VIEW t AS SELECT * FROM read_parquet('{path}')")
-    cur = con.execute(CAMADAS[camada]["resumo"])
-    linha = dict(zip([d[0] for d in cur.description], cur.fetchall()[0]))
+    try:
+        cur = con.execute(CAMADAS[camada]["resumo"])
+        linha = dict(zip([d[0] for d in cur.description], cur.fetchall()[0]))
+    except duckdb.BinderException:  # file written before the columns the summary reads
+        linha = {"registros": con.execute("SELECT count(*) FROM t").fetchall()[0][0]}
     con.close()
     info = {
         **{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in linha.items()},
@@ -115,6 +139,23 @@ def fontes():
     return {"ufs": ufs, "camadas": saida, "custo_baixar_estado_no_sicar": custo,
             "como_conferir": "baixe a mesma camada no endereço oficial e compare; o sha256 identifica o arquivo "
                              "exato usado nas respostas daquele dia"}
+
+
+@router.get("/precisao")
+def precisao():
+    """How well our crossing reproduces an independent one: our alert x record pairs and areas
+    against the CAR crossing MapBiomas Alerta publishes with each alert (scripts/mapbiomas.py)."""
+    out = {}
+    for f in sorted(glob.glob(f"{DATA}/precisao/mapbiomas_*.json")):
+        with open(f) as fh:
+            r = json.load(fh)
+        out[r["uf"]] = r
+    return {"referencia": "cruzamento alerta x CAR publicado pelo MapBiomas Alerta (rural_properties_list)",
+            "como_ler": "revocacao: dos pares do MapBiomas com imóvel ativo hoje, quantos também achamos. "
+                        "precisao_comparavel: dos nossos pares com sobreposição >= 1 ha e versão do imóvel anterior à "
+                        "publicação do alerta, quantos o MapBiomas também lista. Área: diferença mediana entre as "
+                        "duas interseções.",
+            "por_uf": out}
 
 
 @router.get("/lista-suja.json")

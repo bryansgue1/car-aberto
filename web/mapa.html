@@ -6,7 +6,7 @@
 <title>Mapa — CAR Aberto</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<link rel="stylesheet" href="assets/app.css?v=20261229b">
+<link rel="stylesheet" href="assets/app.css?v=20261230a">
 <style>
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; overflow: hidden; }
@@ -93,7 +93,7 @@
   </main>
 </div>
 <script type="module">
-import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge, tilesUrl } from './assets/app.js?v=20261229b';
+import { chrome, api, fmt, esc, searchBox, SEARCH_ICON, PARECER, paBadge, tilesUrl } from './assets/app.js?v=20261230a';
 chrome();
 document.getElementById('sicon').outerHTML = SEARCH_ICON;
 const $ = id => document.getElementById(id);
@@ -323,6 +323,7 @@ async function showImovel(cod, overlap = 1, fly = false) {
       ${p.embargos_n ? `<span class="flag warn">${p.embargos_n} embargo(s) IBAMA/ICMBio</span>` : `<span class="flag ok">Nenhum embargo nas bases IBAMA/ICMBio de ${dia(C.embargos?.coletado_em)}</span>`}
       ${p.desmat_pos2019_ha > 0 ? `<span class="flag warn">${fmt(p.desmat_pos2019_ha, 1)} ha desmatados após 31/07/2019</span>` : ''}
       ${p.deter_ha > 0 ? `<span class="flag warn">${fmt(p.deter_ha, 1)} ha em alertas DETER até ${new Date(p.deter_ultimo + 'T12:00').toLocaleDateString('pt-BR')}</span>` : ''}
+      ${p.mba_pos2019_ha >= 1 ? `<span class="flag warn">${fmt(p.mba_pos2019_ha, 1)} ha em alertas MapBiomas validados após 31/07/2019</span>` : ''}
       ${p.desmat_pos2008_ha > 0 ? `<span class="flag">${fmt(p.desmat_pos2008_ha, 1)} ha desmatados após 2008 (PRODES)</span>` : `<span class="flag ok">Nenhum desmatamento PRODES de 2009 a ${C.prodes?.ultimo_ano ?? '?'}</span>`}
     </div>
     ${p.desmat_pos_eudr_ha == null ? '' : `<div class="flags" style="margin-top:6px">
@@ -330,6 +331,11 @@ async function showImovel(cod, overlap = 1, fly = false) {
         : p.desmat_eudr_incerto_ha >= 1 ? `<span class="flag">EUDR: ${fmt(p.desmat_eudr_incerto_ha, 1)} ha em data incerta (PRODES 2021)</span>`
         : `<span class="flag ok">EUDR: nenhum desmatamento PRODES após 31/12/2020 (até ${C.prodes?.ultimo_ano ?? '?'})</span>`}</div>`}
     ${(p.embargos || []).slice(0, 3).map(e => `<p class="small muted" style="margin:2px 0">${esc(e.orgao)} ${esc(e.termo)} · ${esc(e.data?.split('-').reverse().join('/'))} · ${esc(e.descricao?.length > 90 ? e.descricao.slice(0, 88) + '…' : e.descricao)}</p>`).join('')}
+    ${(p.mba || []).length ? `<p class="small" style="margin:8px 0 2px"><b>Alertas MapBiomas Alerta</b> (validados, com laudo)</p>
+      ${p.mba.slice(0, 3).map(a => `<p class="small muted" style="margin:2px 0">alerta ${esc(a.codigo)} · ${dia(a.detectado)} · ${fmt(a.ha, 1)} ha no imóvel · <a href="https://plataforma.alerta.mapbiomas.org/laudo/${encodeURIComponent(a.codigo)}" target="_blank" rel="noopener">laudo</a></p>`).join('')}` : ''}
+    ${(p.asv || []).length ? `<p class="small" style="margin:8px 0 2px"><b>Autorizações de supressão (SINAFLOR)</b>${p.desmat_pos2019_asv_ha > 0
+        ? ` · cobrem ${fmt(p.desmat_pos2019_asv_ha, 1)} ha do desmatamento após 31/07/2019` : ''}</p>
+      ${p.asv.slice(0, 3).map(a => `<p class="small muted" style="margin:2px 0">nº ${esc(a.numero)} · ${esc(a.tipo)} · ${dia(a.inicio)} a ${dia(a.fim)} · ${fmt(a.sobreposicao_ha, 1)} ha no imóvel</p>`).join('')}` : ''}
     ${p.rl_ha == null ? '' : `<div class="label" style="margin-top:14px">Declarado no CAR</div>
     <dl class="kv">
       <dt>Reserva Legal</dt><dd>${fmt(p.rl_ha, 1)} ha · ${fmt(100 * p.rl_ha / p.area_ha, 0)}% da área</dd>
@@ -344,6 +350,7 @@ async function showImovel(cod, overlap = 1, fly = false) {
     ${overlap > 1 ? `<p class="small muted">Há ${overlap} cadastros neste ponto; mostrando o primeiro.</p>` : ''}
     <div class="actions">
       <a class="btn btn-primary btn-sm" href="relatorio/${encodeURIComponent(p.cod_imovel)}.pdf" target="_blank" rel="noopener">Relatório PDF</a>
+      <a class="btn btn-ghost btn-sm" href="relatorio/${encodeURIComponent(p.cod_imovel)}.html" target="_blank" rel="noopener">Relatório completo</a>
       <button class="btn btn-ghost btn-sm" id="copy">Copiar código</button>
       <button class="btn btn-ghost btn-sm" id="link">Copiar link</button>
       <a class="btn btn-ghost btn-sm" href="imovel/${encodeURIComponent(p.cod_imovel)}" download="${esc(p.cod_imovel)}.geojson">Baixar GeoJSON</a>

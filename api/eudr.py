@@ -41,12 +41,12 @@ COD = re.compile(r"[A-Z]{2}-\d{7}-[0-9A-F.]{32,40}")
 
 RESULTADOS = {
     "desmatamento_pos_corte": "Desmatamento PRODES após 31/12/2020 dentro do imóvel",
-    "alerta_recente": "Alertas DETER de desmatamento nos últimos 18 meses",
+    "alerta_recente": "Alertas de desmatamento após o corte: DETER (últimos 18 meses) ou MapBiomas Alerta validado",
     "verificar": "Desmatamento PRODES 2021 visto após o corte: data exata não determinável pelas fontes públicas",
     "sem_indicio": "Nenhum desmatamento após 31/12/2020 nas fontes consultadas",
 }
 COLS = ("cod_imovel, uf, municipio, area_ha, condicao, desmat_pos_eudr_ha, desmat_eudr_incerto_ha, "
-        "deter_ha, deter_ultimo, embargos_n, embargos, areas_restritas, desmat_por_ano")
+        "deter_ha, deter_ultimo, embargos_n, embargos, areas_restritas, desmat_por_ano, mba_pos_eudr_ha")
 
 
 def avaliar(r: dict) -> dict:
@@ -56,7 +56,7 @@ def avaliar(r: dict) -> dict:
         resultado = None  # this state's database predates the EUDR split: no answer rather than a wrong one
     elif pos >= MIN_HA:
         resultado = "desmatamento_pos_corte"
-    elif deter >= MIN_HA:
+    elif deter >= MIN_HA or (r.get("mba_pos_eudr_ha") or 0) >= MIN_HA:
         resultado = "alerta_recente"
     elif inc >= MIN_HA:
         resultado = "verificar"
@@ -69,12 +69,13 @@ def avaliar(r: dict) -> dict:
         "explicacao": RESULTADOS.get(resultado, "Cruzamento EUDR ainda não calculado para este estado"),
         "desmatamento_pos_corte_ha": round(pos, 2), "desmatamento_periodo_incerto_ha": round(inc, 2),
         "deter_ha": round(deter, 2), "deter_ultimo": r.get("deter_ultimo"),
+        "mapbiomas_alerta_pos_corte_ha": r.get("mba_pos_eudr_ha"),
         "desmatamento_por_ano_prodes": r.get("desmat_por_ano"),
         "legalidade": {
             "embargos": r.get("embargos_n") or 0,
             "areas_protegidas": [{k: a[k] for k in ("camada", "nome", "efeito")} for a in restritas],
         },
-        "aviso": "Triagem por dados públicos (PRODES e DETER/INPE, IBAMA, ICMBio, FUNAI, CNUC). O PRODES mapeia "
+        "aviso": "Triagem por dados públicos (PRODES e DETER/INPE, MapBiomas Alerta, IBAMA, ICMBio, FUNAI, CNUC). O PRODES mapeia "
                  "supressão de vegetação nativa de qualquer tipo; o EUDR trata de floresta. Não substitui a "
                  "diligência devida do operador.",
     }

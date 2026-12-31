@@ -2,7 +2,7 @@
 
 A loan is checked once at origination; the land keeps changing. The bank keeps its list of CAR
 codes and asks, daily or weekly, what happened since its last check: new DETER deforestation
-alerts, new IBAMA/ICMBio embargoes, a record suspended or cancelled, a changed condition or area.
+alerts, validated MapBiomas alerts, new IBAMA/ICMBio embargoes, a record suspended or cancelled, a changed condition or area.
 No account and no stored list: the request carries the codes, so nothing about the portfolio is
 kept here.
 """
@@ -27,7 +27,7 @@ class Monitor(BaseModel):
 @router.post("/monitor")
 def monitor(req: Monitor, formato: str = Query("json", pattern="^(json|csv|xlsx)$")):
     """Novidades desde uma data nos imóveis de uma carteira (até 10.000 códigos): alertas DETER de
-    desmatamento, embargos novos, mudança de situação, condição ou área no CAR, imóvel removido.
+    desmatamento, alertas MapBiomas validados, embargos novos, mudança de situação, condição ou área no CAR, imóvel removido.
     Uma linha por novidade, com o parecer atual do imóvel. Nada da carteira fica guardado."""
     desde = req.desde or date.today() - timedelta(days=7)
     if desde > date.today():
@@ -64,6 +64,12 @@ def monitor(req: Monitor, formato: str = Query("json", pattern="^(json|csv|xlsx)
                  CASE WHEN e.sobreposicao_ha < 0.01 THEN ' (pontual, dentro do imóvel)'
                       ELSE ' sobre ' || {DEC('e.sobreposicao_ha', 2)} || ' ha' END
           FROM sel, unnest(embargos) AS t(e) WHERE e.data > $desde
+          UNION ALL
+          -- MapBiomas publishes weekly: what is new is what was published since, whenever detected
+          SELECT cod_imovel, m.publicado, 'mapbiomas',
+                 'alerta MapBiomas ' || m.codigo || ' validado: ' || {DEC('m.ha', 2)} || ' ha detectados em '
+                 || strftime(m.detectado, '%d/%m/%Y') || ' (laudo: plataforma.alerta.mapbiomas.org/laudo/' || m.codigo || ')'
+          FROM sel, unnest(coalesce(mba, [])) AS t(m) WHERE m.publicado > $desde
           {mud})
         SELECT n.cod_imovel, n.data, n.tipo AS novidade, n.descricao, s.municipio, s.uf,
                coalesce(s.parecer_atual, 'nao_encontrado') AS parecer_atual, s.motivos

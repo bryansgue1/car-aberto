@@ -33,6 +33,17 @@ CAMPOS = {
                   "Não guardamos nomes nem CPF/CNPJ dos autuados.",
     "desmat_pos2008_ha": "CAR Aberto: hectares de desmatamento mapeado pelo PRODES (INPE) dentro do imóvel, de "
                          "agosto de 2008 em diante (PRODES 2009+), por interseção exata. Conta a partir de 1 ha.",
+    "mba_n": "CAR Aberto: número de alertas de desmatamento validados pelo MapBiomas Alerta dentro do imóvel "
+             "(cada alerta tem laudo público com imagens antes e depois).",
+    "mba_ha": "CAR Aberto: hectares desses alertas dentro do imóvel (interseção exata).",
+    "mba_ultimo": "CAR Aberto: data de detecção do alerta MapBiomas mais recente no imóvel.",
+    "mba_pos2019_ha": "CAR Aberto: hectares de alertas MapBiomas detectados após 31/07/2019 (marco do MCR 2-9-17).",
+    "mba_pos_eudr_ha": "CAR Aberto: hectares de alertas MapBiomas detectados após 31/12/2020 (corte do EUDR).",
+    "desmat_pos2019_asv_ha": "CAR Aberto: parte do desmatamento PRODES após 31/07/2019 (hectares) que fica dentro de uma "
+                             "autorização de supressão (ASV ou uso alternativo do solo) do SINAFLOR/IBAMA vigente naquele "
+                             "ano PRODES. O MCR 2-9-18 aceita a ASV; autorizações estaduais fora do SINAFLOR não aparecem.",
+    "asv": "CAR Aberto: autorizações de supressão do SINAFLOR que tocam o imóvel (número, órgão, tipo, validade, "
+           "sobreposição em ha). Sem nome nem CPF/CNPJ do detentor.",
     "desmat_pos2019_ha": "CAR Aberto: hectares de desmatamento PRODES dentro do imóvel após 31/07/2019 (PRODES 2020+), "
                          "o marco usado pelo Manual de Crédito Rural (seção 2-9, item 17). Conta a partir de 1 ha. "
                          "A restrição de crédito segue a lista oficial do MMA.",

@@ -54,6 +54,10 @@ while true; do
     rm -rf "$DATA/raw_deter/$uf"
     python scripts/deter.py "$uf" "$DATA/snap/$uf.parquet" "$DATA" || echo "$uf: deter failed"
     rm -rf "$DATA/raw_deter/$uf"
+    # MapBiomas Alerta publishes weekly (Tuesdays): every day is cheap and catches it the same day.
+    rm -rf "$DATA/raw_mapbiomas/$uf"
+    python scripts/mapbiomas.py "$uf" "$DATA/snap/$uf.parquet" "$DATA" || echo "$uf: mapbiomas failed"
+    rm -rf "$DATA/raw_mapbiomas/$uf"
     # Indigenous lands, conservation units, quilombos, Tipo B public forests: weekly or when missing.
     if [ ! -f "$DATA/areas/$uf.parquet" ] || [ "$(date +%u)" = 1 ]; then
       rm -rf "$DATA/raw_areas/$uf"
@@ -70,6 +74,8 @@ while true; do
     python scripts/consolidar.py "$uf" "$DATA" || echo "$uf: consolidar failed"
     rm -rf "$DATA/raw/$HOJE"
   done
+  # Portfolios registered at POST /alertas get what changed, by webhook, once the databases are rebuilt.
+  CAR_DATA="$DATA" python -m api.alertas || echo "alertas failed"
   [ "${INTERVALO:-86400}" = 0 ] && break  # INTERVALO=0: one pass, then exit
   sleep "${INTERVALO:-86400}"
 done

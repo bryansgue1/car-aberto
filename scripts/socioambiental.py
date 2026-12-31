@@ -4,9 +4,18 @@ Sources (all public, fetched politely, one connection, paged):
   * IBAMA embargoes   pamgia.ibama.gov.br  01_Publicacoes_Bases/adm_embargos_ibama_a
   * ICMBio embargoes  pamgia.ibama.gov.br  01_Publicacoes_Bases/adm_embargo_icmbio_a
   * PRODES (INPE)     terrabrasilis.dpi.inpe.br  <biome>:yearly_deforestation
+  * Vegetation-clearing authorisations (ASV and Uso Alternativo do Solo) registered in SINAFLOR
+                      pamgia.ibama.gov.br  SINAFLORGEO/sinaflor_proj_externo_merge_a, layer 6
 
-Personal data in the embargo layers (CPF/CNPJ, names) is never downloaded:
-only the term number, date, area and description are kept (LGPD).
+Personal data in the embargo and authorisation layers (CPF/CNPJ, names) is never downloaded:
+only the term or authorisation number, dates, area and description are kept (LGPD).
+
+Authorised clearing (Manual de Crédito Rural 2-9-18 accepts an ASV as proof): a PRODES polygon of
+year Y counts as authorised where it lies inside an authorisation, issued or rectified (not
+suspended), valid at some point of that PRODES year (start on or before 31/07/Y, end on or after
+01/08/Y-1). The authorised area is the exact intersection with the union of such authorisations.
+State authorisations not entered in SINAFLOR are not seen, so an uncovered clearing may still be
+authorised; a covered one still needs the document itself, as the MCR asks.
 
 PRODES year Y covers August of Y-1 to July of Y. "After 31/07/2019", the
 rural-credit cut-off (Manual de Crédito Rural 2-9, item 17), is year >= 2020
@@ -37,7 +46,11 @@ from pathlib import Path
 
 import duckdb
 
+csv.field_size_limit(sys.maxsize)  # a large polygon's WKT is one CSV field
+
 ARCGIS = "https://pamgia.ibama.gov.br/server/rest/services/01_Publicacoes_Bases"
+ASV_URL = "https://pamgia.ibama.gov.br/server/rest/services/SINAFLORGEO/sinaflor_proj_externo_merge_a/MapServer/6/query"
+ASV_CAMPOS = ["nu_autorizacao", "tipo_atividade", "nm_orgao", "dt_valid_inicio", "dt_valid_fim", "status_autorizacao"]
 EMBARGOS = {
     "IBAMA": ("adm_embargos_ibama_a", "uf", ["num_tad", "serie_tad", "dat_embargo", "qtd_area_embargada",
                                             "des_infracao", "sit_desmatamento", "num_auto_infracao", "des_tipo_bioma"]),
@@ -120,6 +133,13 @@ def baixar_embargos(uf, raw):
         paged(url, 1000, raw, f"emb_{orgao}", lambda d: d["features"])
 
 
+def baixar_asv(uf, raw):
+    q = {"where": f"uf='{uf.upper()}'", "outFields": ",".join(ASV_CAMPOS), "outSR": "4326",
+         "orderByFields": "objectid", "resultRecordCount": 1000, "f": "geojson"}
+    paged(lambda off: f"{ASV_URL}?" + urllib.parse.urlencode({**q, "resultOffset": off}), 1000, raw, "asv",
+          lambda d: d["features"])
+
+
 def terrabrasilis_csv(layer, off, count, sort, cql):
     """TerraBrasilis rounds GeoJSON coordinates to 4 decimals (about 11 m), which collapses small
     polygons and skews areas; its CSV carries the geometry as full-precision WKT. WFS 1.0.0 keeps
@@ -149,8 +169,12 @@ def main(uf, snap, data):
     raw = Path(data) / "raw_socio" / uf
     baixar_embargos(uf, raw)
     baixar_prodes(uf, raw)
+    baixar_asv(uf, raw)
 
-    con = duckdb.connect()
+    # A database file, not memory: its tables can spill to disk under the container's memory limit.
+    work = raw / "trabalho.duckdb"
+    work.unlink(missing_ok=True)
+    con = duckdb.connect(str(work))
     con.execute(f"SET memory_limit = '{os.environ.get('DUCKDB_MEMORY_LIMIT', '75%')}'")
     con.execute("INSTALL spatial; LOAD spatial; SET geometry_always_xy = true;")
     con.execute("SET threads = 2")  # each JSON reader reserves twice the largest page up front
@@ -177,6 +201,25 @@ def main(uf, snap, data):
     emb_sql = " UNION ALL ".join(parts) or "SELECT NULL::VARCHAR orgao, NULL::VARCHAR termo, NULL::DATE data, NULL::VARCHAR descricao, NULL::VARCHAR situacao, NULL::GEOMETRY geom WHERE false"
     con.execute(f"CREATE TABLE emb AS {emb_sql}")
 
+    # Authorisations: parsed here, not with read_json, whose buffers for these pages (a few polygons of
+    # thousands of parts) overflow a 1.5 GB memory limit when the geometries are materialised.
+    linhas = []
+    for pg in sorted(raw.glob("asv_*.json")):
+        for ft in json.loads(pg.read_bytes())["features"]:
+            pr = ft["properties"]
+            if ft.get("geometry") and "Suspensa" not in (pr.get("status_autorizacao") or ""):
+                linhas.append((pr.get("nu_autorizacao"), pr.get("nm_orgao"), pr.get("tipo_atividade"),
+                               pr.get("dt_valid_inicio"), pr.get("dt_valid_fim"), pr.get("status_autorizacao"),
+                               json.dumps(ft["geometry"])))
+    con.execute("CREATE TABLE asv_bruto (numero VARCHAR, orgao VARCHAR, tipo VARCHAR, ini BIGINT, fim_ms BIGINT, "
+                "status VARCHAR, g VARCHAR)")
+    con.executemany("INSERT INTO asv_bruto VALUES (?, ?, ?, ?, ?, ?, ?)", linhas)
+    con.execute(f"""CREATE TABLE asv AS
+        SELECT numero, orgao, tipo, to_timestamp(ini / 1000)::DATE AS inicio, to_timestamp(fim_ms / 1000)::DATE AS fim,
+               status, {poligono("ST_GeomFromGeoJSON(g)")} AS geom
+        FROM asv_bruto WHERE ini IS NOT NULL AND fim_ms IS NOT NULL""")
+    con.execute("DROP TABLE asv_bruto")
+
     prodes_sql = (f"""SELECT year::DOUBLE::INTEGER AS ano, source AS fonte, try_cast(left(image_date, 10) AS DATE) AS data_imagem,
                              {poligono("ST_GeomFromText(geom)")} AS geom
                       FROM {read_csv_wfs(f'{raw}/prodes_*.csv')} WHERE geom IS NOT NULL AND geom <> ''"""
@@ -198,6 +241,27 @@ def main(uf, snap, data):
                                   'sobreposicao_ha': round(ha, 2)}} ORDER BY data DESC) AS embargos
         FROM x WHERE ha >= {EMB_MIN_HA} OR ha >= {EMB_MIN_FRAC} * ha_embargo
         GROUP BY 1""")
+    # Authorisations on each record, and the post-2019 clearing they cover (see the module docstring).
+    con.execute(f"""
+        CREATE TABLE a AS
+        SELECT cod_imovel, list({{'numero': numero, 'orgao': orgao, 'tipo': tipo, 'inicio': inicio, 'fim': fim,
+                                  'status': status, 'sobreposicao_ha': round(ha, 2)}} ORDER BY inicio DESC) AS asv
+        FROM (SELECT i.cod_imovel, a.* EXCLUDE geom, ST_Area_Spheroid(ST_Intersection(i.geom, a.geom)) / 1e4 AS ha
+              FROM im i JOIN asv a ON ST_Intersects(i.geom, a.geom))
+        WHERE ha >= {EMB_MIN_HA} GROUP BY 1""")
+    con.execute(f"""
+        CREATE TABLE c AS
+        -- only clearings that touch some authorisation: the rest cannot be covered (keeps memory low)
+        WITH pm AS (SELECT row_number() OVER () AS pid, p.ano, p.geom FROM prodes p
+                    WHERE p.ano >= {MCR_ANO} AND EXISTS (SELECT 1 FROM asv a WHERE ST_Intersects(p.geom, a.geom))),
+        xi AS (SELECT i.cod_imovel, p.pid, p.ano, ST_Intersection(i.geom, p.geom) AS g
+               FROM im i JOIN pm p ON ST_Intersects(i.geom, p.geom)),
+        cov AS (SELECT xi.cod_imovel, xi.pid,
+                       ST_Area_Spheroid(ST_Intersection(any_value(xi.g), ST_Union_Agg(a.geom))) / 1e4 AS ha
+                FROM xi JOIN asv a ON ST_Intersects(xi.g, a.geom)
+                     AND a.inicio <= make_date(xi.ano, 7, 31) AND a.fim >= make_date(xi.ano - 1, 8, 1)
+                GROUP BY 1, 2)
+        SELECT cod_imovel, round(sum(ha), 2) AS desmat_pos2019_asv_ha FROM cov GROUP BY 1""")
     # Deforestation after the 2008 cut-off: exact area of intersection, per PRODES year.
     con.execute(f"""
         CREATE TABLE d AS
@@ -222,19 +286,26 @@ def main(uf, snap, data):
                max(ano) AS desmat_ultimo_ano, any_value(desmat_por_ano) AS desmat_por_ano
         FROM x JOIN por_ano USING (cod_imovel) GROUP BY 1 HAVING sum(ha) >= {DESMAT_MIN_HA}""")
     con.execute(f"""
-        COPY (SELECT coalesce(e.cod_imovel, d.cod_imovel) AS cod_imovel,
+        COPY (SELECT cod_imovel,  -- merged by the USING joins
                      coalesce(len(e.embargos), 0) AS embargos_n, e.embargos,
                      coalesce(d.desmat_pos2008_ha, 0) AS desmat_pos2008_ha,
                      coalesce(d.desmat_pos2019_ha, 0) AS desmat_pos2019_ha,
                      coalesce(d.desmat_pos_eudr_ha, 0) AS desmat_pos_eudr_ha,
                      coalesce(d.desmat_eudr_incerto_ha, 0) AS desmat_eudr_incerto_ha,
-                     d.desmat_ultimo_ano, d.desmat_por_ano
-              FROM e FULL OUTER JOIN d USING (cod_imovel))
+                     d.desmat_ultimo_ano, d.desmat_por_ano,
+                     -- only where the clearing itself counts (>= 1 ha after 31/07/2019)
+                     CASE WHEN d.desmat_pos2019_ha > 0 THEN least(coalesce(c.desmat_pos2019_asv_ha, 0), d.desmat_pos2019_ha)
+                          ELSE 0 END AS desmat_pos2019_asv_ha,
+                     a.asv
+              FROM e FULL OUTER JOIN d USING (cod_imovel) FULL OUTER JOIN a USING (cod_imovel)
+                   LEFT JOIN c USING (cod_imovel))
         TO '{data}/socioambiental/{uf}.parquet.tmp' (FORMAT parquet)""")
     print(con.execute(f"""SELECT count(*), sum((embargos_n > 0)::INT), sum((desmat_pos2008_ha > 0)::INT)
                           FROM read_parquet('{data}/socioambiental/{uf}.parquet.tmp')""").fetchall(), flush=True)
     for d_ in ("embargos", "prodes", "socioambiental"):
         os.replace(f"{data}/{d_}/{uf}.parquet.tmp", f"{data}/{d_}/{uf}.parquet")
+    con.close()
+    work.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

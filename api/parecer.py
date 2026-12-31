@@ -14,7 +14,14 @@
 #                 liability, probable duplicate, deforestation 2008-2019, indigenous or quilombo
 #                 land in an earlier phase, recent DETER alerts not yet consolidated by PRODES
 #   ok            nothing found in the sources checked; nao_encontrado: no CAR record
-# Not checked: the employers' register of slave-like labour (item 4), which is about the person.
+# Not checked: the employers' register of slave-like labour (item 4), which is about the person
+# (the portfolio page checks it in the browser).
+# Clearing after 31/07/2019 inside a SINAFLOR authorisation valid in that PRODES year (item 18 accepts
+# the ASV) is subtracted: if less than 1 ha is left, the verdict drops to atencao, naming the
+# authorisation, since the applicant must still show it.
+SEM_ASV = "(coalesce(desmat_pos2019_ha, 0) - coalesce(desmat_pos2019_asv_ha, 0))"
+ASV_TXT = ("array_to_string(list_transform(list_filter(coalesce(asv, []), lambda a: a.sobreposicao_ha > 0)[1:3], "
+           "lambda a: 'nº ' || a.numero || ' (' || strftime(a.inicio, '%d/%m/%Y') || ' a ' || strftime(a.fim, '%d/%m/%Y') || ')'), ', ')")
 AREAS = "coalesce(areas_restritas, [])"
 TEM = lambda efeito: f"len(list_filter({AREAS}, lambda a: a.efeito = '{efeito}')) > 0"
 DEC = lambda x, n=1: f"replace(round({x}, {n})::VARCHAR, '.', ',')"
@@ -49,9 +56,10 @@ PARECER = f"""CASE
     WHEN cod_imovel IS NULL THEN 'nao_encontrado'
     WHEN status_imovel IN ('CA', 'SU') OR condicao LIKE 'Cancelado%' OR coalesce(embargos_n, 0) > 0
       OR {TEM('impedimento')} THEN 'impedimento'
-    WHEN coalesce(desmat_pos2019_ha, 0) >= 1 OR {TEM('condicionado')} THEN 'condicionado'
+    WHEN {SEM_ASV} >= 1 OR {TEM('condicionado')} THEN 'condicionado'
     WHEN condicao LIKE 'Analisado, aguardando%' OR quase_identico OR contido_em_outro
-      OR coalesce(desmat_pos2008_ha, 0) > 0 OR coalesce(deter_ha, 0) >= 1 OR {TEM('atencao')} THEN 'atencao'
+      OR coalesce(desmat_pos2008_ha, 0) > 0 OR coalesce(deter_ha, 0) >= 1 OR coalesce(mba_pos2019_ha, 0) >= 1
+      OR {TEM('atencao')} THEN 'atencao'
     ELSE 'ok' END"""
 MOTIVOS = f"""concat_ws('; ',
     CASE WHEN status_imovel = 'CA' OR condicao LIKE 'Cancelado%' THEN 'CAR cancelado: impede crédito (MCR 2-9-3)' END,
@@ -65,13 +73,20 @@ MOTIVOS = f"""concat_ws('; ',
          || CASE WHEN {EMB_EXCECAO} THEN ', mas até 30/06/2027 cabe a exceção do MCR 2-9-12 se houver multas pagas, '
                  || 'projeto de recuperação protocolado e área isolada' ELSE '' END END,
     nullif({AREA_TXT}, ''),
-    CASE WHEN desmat_pos2019_ha >= 1 THEN {DEC('desmat_pos2019_ha')} || ' ha desmatados após 31/07/2019 (PRODES): '
-         || 'crédito exige ASV, PRAD/PRA, TAC, TCA ou laudo (MCR 2-9-18), verificação obrigatória para o porte deste imóvel a partir de '
-         || {DESMAT_DESDE} END,
+    CASE WHEN desmat_pos2019_ha >= 1 THEN {DEC('desmat_pos2019_ha')} || ' ha desmatados após 31/07/2019 (PRODES)'
+         || CASE WHEN desmat_pos2019_asv_ha > 0 THEN ', dos quais ' || {DEC('desmat_pos2019_asv_ha')}
+                 || ' ha dentro de autorização de supressão vigente no SINAFLOR (' || {ASV_TXT} || ')' ELSE '' END
+         || CASE WHEN {SEM_ASV} >= 1
+                 THEN ': crédito exige ASV, PRAD/PRA, TAC, TCA ou laudo (MCR 2-9-18), verificação obrigatória para o porte deste imóvel a partir de '
+                      || {DESMAT_DESDE}
+                 ELSE ': coberto por autorização; apresentar a ASV ao banco (MCR 2-9-18)' END END,
     CASE WHEN desmat_pos2008_ha > 0 AND coalesce(desmat_pos2019_ha, 0) < 1
          THEN {DEC('desmat_pos2008_ha')} || ' ha desmatados entre 2008 e 2019 (PRODES)' END,
     CASE WHEN deter_ha >= 1 THEN {DEC('deter_ha')} || ' ha em alertas DETER/INPE até '
          || strftime(deter_ultimo, '%d/%m/%Y') || ': desmatamento recente, ainda não consolidado no PRODES' END,
+    CASE WHEN mba_pos2019_ha >= 1 THEN {DEC('mba_pos2019_ha')} || ' ha em alertas MapBiomas Alerta validados detectados após 31/07/2019 ('
+         || mba_n || ' alerta(s) no imóvel, o último em ' || strftime(mba_ultimo, '%d/%m/%Y') || ')'
+         || ': laudo público em plataforma.alerta.mapbiomas.org' END,
     CASE WHEN condicao = 'Analisado, aguardando atendimento a notificação' THEN 'notificação do órgão sem resposta' END,
     CASE WHEN condicao LIKE 'Analisado, aguardando regularização%' THEN 'passivo ambiental a regularizar (PRA)' END,
     CASE WHEN quase_identico THEN 'provável cadastro duplicado' END,

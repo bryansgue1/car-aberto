@@ -30,8 +30,15 @@ def imovel_no_ponto(lat: float, lon: float) -> dict:
 
 @mcp.tool()
 def imovel_por_codigo(cod_imovel: str) -> dict:
-    """Dados de um imóvel pelo código do CAR (ex.: PB-2500205-2902A102...)."""
-    return get(f"/imovel/{cod_imovel}", geometria=False)
+    """Dados de um imóvel pelo código do CAR (ex.: PB-2500205-2902A102...): situação, parecer pelo Manual
+    de Crédito Rural com motivos, embargos, desmatamento, autorizações de supressão (asv), áreas declaradas
+    e links para o relatório completo (relatorio_html, com o que o proponente pode apresentar) e o PDF."""
+    r = get(f"/imovel/{cod_imovel}", geometria=False)
+    site = os.environ.get("CAR_SITE_URL", "https://caraberto.org")
+    props = r.get("properties", r)
+    props["relatorio_html"] = f"{site}/relatorio/{cod_imovel}.html"
+    props["relatorio_pdf"] = f"{site}/relatorio/{cod_imovel}.pdf"
+    return r
 
 
 @mcp.tool()
@@ -44,7 +51,7 @@ def buscar_imoveis(uf: str | None = None, municipio: str | None = None, condicao
     'aguardando'). desde = AAAA-MM-DD (atualizados a partir da data).
     problema = quase_identico | contido_em_outro | geometria_invalida | sobreposicao | contem_outros |
     embargo | desmatamento | desmatamento_pos2019 | terra_indigena | quilombola | unidade_conservacao |
-    floresta_publica_b | app_a_recompor | deficit_reserva_legal | desmatamento_pos_eudr.
+    floresta_publica_b | app_a_recompor | deficit_reserva_legal | desmatamento_pos_eudr | alerta_mapbiomas.
     nota_max = nota de qualidade máxima (0-100). Retorna o total e uma amostra."""
     return get("/imoveis", uf=uf, municipio=municipio, condicao=condicao, tipo=tipo, desde=desde,
                area_min=area_min, area_max=area_max, problema=problema, nota_max=nota_max,

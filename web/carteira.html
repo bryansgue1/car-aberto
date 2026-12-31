@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verificar carteira — CAR Aberto</title>
 <meta name="description" content="Envie uma planilha com códigos do CAR ou coordenadas e receba, para cada imóvel, situação no Sicar, embargos, desmatamento, terras indígenas, quilombos, unidades de conservação e florestas públicas, com parecer pelo Manual de Crédito Rural, Excel e relatórios em PDF.">
-<link rel="stylesheet" href="assets/app.css?v=20261229b">
+<link rel="stylesheet" href="assets/app.css?v=20261230a">
 <style>
   .work { padding-top: 36px; }
   /* input strip: file | paste | actions */
@@ -75,7 +75,7 @@
       <button class="btn btn-ghost" id="ex" type="button">Usar um exemplo</button>
       <p class="privacy" style="margin:0">A planilha é lida no seu navegador. Só os códigos e as coordenadas são enviados; nomes, CPF e
       valores ficam com você. Se uma coluna tiver o CPF ou CNPJ do tomador, ele é conferido aqui mesmo com a lista de
-      trabalho escravo do MTE (MCR 2-1, item 4), sem sair do seu computador.</p>
+      trabalho escravo do MTE (MCR 2-9, item 4), sem sair do seu computador.</p>
     </div>
   </section>
 
@@ -98,7 +98,7 @@
 </main>
 
 <script type="module">
-import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261229b';
+import { chrome, fmt, esc, PARECER, paBadge } from './assets/app.js?v=20261230a';
 chrome();
 {
   const $ = id => document.getElementById(id);
@@ -222,11 +222,13 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
   const alertar = m => $('out').insertAdjacentHTML('afterbegin', `<p class="card" role="alert">${esc(m)}</p>`);
 
   let res = [], filtro = null, mostrar = 200;
+  let enviado = '';  // the exact request body, shown to the user: privacy they can check
   async function verificar() {
     if (!itens.length) { $('count').textContent = 'Nenhum código do CAR ou coordenada reconhecido.'; return; }
     if (itens.length > 10000) { $('count').textContent = 'Máximo de 10 mil entradas por vez.'; return; }
     $('out').innerHTML = '<div class="empty">Verificando…</div>';
     const { ordem, body } = corpo();
+    enviado = JSON.stringify(body);
     const t0 = performance.now();
     try {
       const r = await fetch('lote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -241,7 +243,7 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
   }
   $('go').onclick = verificar;
 
-  // Slave-labour employers register (MCR 2-1, item 4): the site serves only SHA-256 hashes of the
+  // Slave-labour employers register (MCR 2-9, item 4): the site serves only SHA-256 hashes of the
   // listed CPF/CNPJ; each borrower's number is hashed here and never sent anywhere.
   let lista = null;
   async function listaSuja(resumo) {
@@ -256,7 +258,7 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
         r.lista_suja = true;
         if (r.parecer !== 'impedimento') { resumo[r.parecer]--; resumo.impedimento = (resumo.impedimento || 0) + 1; }
         r.parecer = 'impedimento';
-        r.motivos = `CPF/CNPJ no Cadastro de Empregadores (trabalho análogo ao escravo) de ${new Date(lista.atualizado_em + 'T12:00').toLocaleDateString('pt-BR')}: impede crédito rural (MCR 2-1, item 4). ` + (r.motivos || '');
+        r.motivos = `CPF/CNPJ no Cadastro de Empregadores (trabalho análogo ao escravo) de ${new Date(lista.atualizado_em + 'T12:00').toLocaleDateString('pt-BR')}: impede crédito rural (MCR 2-9, item 4). ` + (r.motivos || '');
       }
     } catch { alertar('Não foi possível conferir a lista de trabalho escravo agora.'); }
     return resumo;
@@ -293,10 +295,16 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
         <div id="novres" aria-live="polite"></div>
       </section>
       <p class="small" style="border-left:3px solid var(--st-warn);padding-left:12px;margin-top:20px"><b>O que não é verificado aqui:</b>
-        o cadastro de empregadores por trabalho análogo ao escravo (MCR 2-9-4), que é sobre a pessoa e não sobre o imóvel,
+        o cadastro de empregadores por trabalho análogo ao escravo (MCR 2-9-4) quando a planilha não traz o CPF/CNPJ do tomador
+        (com ele, a conferência é feita neste navegador),
         e as exceções que dependem de documento do proponente (ser indígena ou quilombola da própria terra, matrícula do imóvel).
         O desmatamento é calculado sobre o PRODES; a lista oficial para o item 17 é a do Ministério do Meio Ambiente.</p>
       <p class="small">Tem o polígono da gleba financiada? <a href="gleba.html">Verifique a gleba →</a></p>
+      <details class="apihint"><summary>Ver exatamente o que saiu deste computador</summary>
+        <p class="small muted">Este é o corpo inteiro da única requisição que leva dados da planilha (${fmt(new Blob([enviado]).size)} bytes): só códigos do CAR
+          e coordenadas, na ordem da planilha. Nomes, valores, contratos e CPF/CNPJ ficaram no navegador; a lista de trabalho escravo
+          veio do servidor como hashes e foi comparada aqui. Para conferir por fora: ferramentas do desenvolvedor (F12), aba Rede.</p>
+        <pre style="max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-all">${esc(enviado.length > 4000 ? enviado.slice(0, 4000) + ' …' : enviado)}</pre></details>
       <details class="apihint"><summary>Integrar ao sistema do banco (API)</summary>
         <p class="small muted">A mesma verificação, sem tela: um POST com até 10 mil códigos ou pontos, resposta em JSON, CSV ou Excel.
           Sem cadastro e sem chave.</p>
@@ -305,9 +313,14 @@ contrato 1011; PB-2599999-00000000000000000000000000000000`;
   -d '{"codigos": ["PB-2513968-170797731A29425DB0757353286F52B5"],
        "pontos": [{"lat": -7.0856, "lon": -38.1510, "id": "contrato 1008"}]}'</pre>
         <p class="small">Para monitorar todo dia, agende no servidor do banco:</p>
-        <pre>curl -X POST ${esc(location.origin)}/monitor?formato=xlsx \
-  -H 'content-type: application/json' -o novidades.xlsx \
+        <pre>curl -X POST ${esc(location.origin)}/monitor?formato=xlsx \\
+  -H 'content-type: application/json' -o novidades.xlsx \\
   -d '{"codigos": [...], "desde": "2026-12-01"}'</pre>
+        <p class="small">Ou receba sem consultar: inscreva a carteira uma vez e o CAR Aberto envia ao seu endereço https,
+          todo dia, só o que for novo (DETER, MapBiomas, embargos, mudanças no CAR), com assinatura HMAC.</p>
+        <pre>curl -X POST ${esc(location.origin)}/alertas \
+  -H 'content-type: application/json' \
+  -d '{"codigos": [...], "webhook": "https://seu-sistema.example/car"}'</pre>
         <p class="small"><a href="docs#/default/lote_lote_post">Documentação completa</a></p></details>`;
     const ult = localStorage.getItem('carteira-ultima');
     $('desde').value = ult || new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);

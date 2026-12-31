@@ -29,15 +29,19 @@ COLS = ("cod_imovel, uf, municipio, cod_municipio_ibge, status_imovel, condicao,
         "contido_em_outro, contem_outros, sobreposicao_pct, geometria_invalida, perfil, "
         "embargos_n, desmat_pos2008_ha, desmat_pos2019_ha, desmat_ultimo_ano, deter_n, deter_ha, deter_ultimo, "
         "desmat_pos_eudr_ha, desmat_eudr_incerto_ha, rl_ha, vegetacao_nativa_ha, consolidada_ha, app_ha, "
-        "app_recompor_ha, rl_deficit_min_ha")
+        "app_recompor_ha, rl_deficit_min_ha, desmat_pos2019_asv_ha, mba_n, mba_ha, mba_ultimo, mba_pos2019_ha, "
+        "mba_pos_eudr_ha")
 # Columns added after the first deploys: typed NULLs until each state's database is rebuilt.
 NOVAS = {c: "DOUBLE" for c in ("desmat_pos_eudr_ha", "desmat_eudr_incerto_ha", "rl_ha", "vegetacao_nativa_ha",
-                               "consolidada_ha", "app_ha", "app_recompor_ha", "rl_deficit_min_ha")}
-DETALHE = "embargos, desmat_por_ano, areas_restritas, deter"  # lists: only on the single-record endpoint
+                               "consolidada_ha", "app_ha", "app_recompor_ha", "rl_deficit_min_ha",
+                               "desmat_pos2019_asv_ha", "mba_ha", "mba_pos2019_ha", "mba_pos_eudr_ha")}
+NOVAS |= {"mba_n": "INTEGER", "mba_ultimo": "DATE", "mba": "STRUCT(codigo BIGINT, detectado DATE, publicado DATE, classes VARCHAR[], ha DOUBLE)[]"}
+NOVAS["asv"] = "STRUCT(numero VARCHAR, orgao VARCHAR, tipo VARCHAR, inicio DATE, fim DATE, status VARCHAR, sobreposicao_ha DOUBLE)[]"
+DETALHE = "embargos, desmat_por_ano, areas_restritas, deter, asv, mba"  # lists: only on the single-record endpoint
 AREA_CAMADAS = ("terra_indigena", "quilombola", "unidade_conservacao", "floresta_publica_b")
 PROBLEMAS = ("quase_identico", "contido_em_outro", "geometria_invalida", "sobreposicao", "contem_outros",
              "embargo", "desmatamento", "desmatamento_pos2019", "desmatamento_pos_eudr", "app_a_recompor",
-             "deficit_reserva_legal") + AREA_CAMADAS
+             "deficit_reserva_legal", "alerta_mapbiomas") + AREA_CAMADAS
 MUDOU = {  # transitions seen between daily snapshots
     "analisado": "condicao_depois LIKE 'Analisado%' AND coalesce(condicao_antes, '') NOT LIKE 'Analisado%'",
     "notificado": "condicao_depois = 'Analisado, aguardando atendimento a notificação' "
@@ -63,7 +67,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "P
 # ETag is that version plus the URL, so a client that already has the answer gets 304 with no body
 # and no query is run. Static pages keep their own ETags.
 _API_GET = ("/ponto", "/imovel/", "/imoveis", "/estatisticas", "/mudancas", "/saude", "/fila", "/painel",
-            "/linha-do-tempo", "/dicionario", "/busca", "/fontes", "/eudr/", "/tiles/", "/municipios", "/lista-suja")
+            "/linha-do-tempo", "/dicionario", "/busca", "/fontes", "/eudr/", "/tiles/", "/municipios", "/lista-suja", "/precisao")
 # (not /relatorio/: every PDF registers its own receipt code, so each request must reach it)
 
 
@@ -246,6 +250,8 @@ def filtro(uf, municipio, condicao, tipo, desde, area_min, area_max,
         where.append("app_recompor_ha > 0")
     elif problema == "deficit_reserva_legal":
         where.append("rl_deficit_min_ha > 0")
+    elif problema == "alerta_mapbiomas":
+        where.append("mba_pos2019_ha >= 1")
     elif problema in AREA_CAMADAS:
         where.append("list_contains(list_transform(coalesce(areas_restritas, []), lambda a: a.camada), ?)")
         params.append(problema)
@@ -434,7 +440,7 @@ LOTE_COLS = ("cod_imovel, municipio, uf, status_imovel, condicao, area_ha, modul
              "data_atualizacao, nota_qualidade, quase_identico, contido_em_outro, sobreposicao_pct, "
              "embargos_n, desmat_pos2008_ha, desmat_pos2019_ha, desmat_ultimo_ano, deter_n, deter_ha, deter_ultimo, "
              "desmat_pos_eudr_ha, desmat_eudr_incerto_ha, rl_ha, app_ha, app_recompor_ha, rl_deficit_min_ha, "
-             "embargos, areas_restritas")
+             "desmat_pos2019_asv_ha, mba_n, mba_ha, mba_ultimo, mba_pos2019_ha, embargos, areas_restritas, asv")
 
 
 # Verdict SQL (PARECER, MOTIVOS): shared with /gleba and /monitor.
@@ -488,7 +494,12 @@ def saude():
     n, ufs, atual = db().execute(
         "SELECT count(*), list(DISTINCT uf ORDER BY uf), max(data_atualizacao) FROM imoveis").fetchall()[0]
     # When each state's copy was last rebuilt: a reader must know if a state stopped updating.
-    copias = {os.path.basename(f)[:2].upper(): date.fromtimestamp(t).isoformat() for f, t in layers()}
+    # (the date of the Sicar download, snap/<uf>.parquet, not of the database rebuilt from it)
+    copias = {}
+    for f, t in layers():
+        uf = os.path.basename(f)[:2]
+        snap = f"{DATA}/snap/{uf}.parquet"
+        copias[uf.upper()] = date.fromtimestamp(os.path.getmtime(snap) if os.path.exists(snap) else t).isoformat()
     return {"imoveis": n, "ufs": ufs, "ultimo_registro": jsonable(atual), "copias": copias}
 
 
@@ -672,8 +683,12 @@ from api.fontes import router as fontes_router  # noqa: E402
 app.include_router(fontes_router)
 from api.eudr import router as eudr_router  # noqa: E402
 app.include_router(eudr_router)
+from api.dossie import router as dossie_router  # noqa: E402
+app.include_router(dossie_router)
 app.include_router(gleba_router)
 app.include_router(monitor_router)
+from api.alertas import router as alertas_router  # noqa: E402
+app.include_router(alertas_router)
 
 from api.chat import router as chat_router  # noqa: E402
 

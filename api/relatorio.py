@@ -203,7 +203,8 @@ def emitir(p, base):
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
     fatos = {k: p.get(k) for k in ("cod_imovel", "municipio", "uf", "status_imovel", "condicao", "area_ha",
                                    "modulos_fiscais", "embargos_n", "desmat_pos2008_ha", "desmat_pos2019_ha",
-                                   "deter_ha", "parecer", "motivos")}
+                                   "deter_ha", "parecer", "motivos", "desmat_pos2019_asv_ha", "desmat_pos_eudr_ha",
+                                   "desmat_eudr_incerto_ha", "rl_ha", "app_recompor_ha", "rl_deficit_min_ha")}
     fatos["areas_restritas"] = [{k: a[k] for k in ("camada", "nome", "efeito", "ha")} for a in p.get("areas_restritas") or []]
     fatos["base_sicar"] = str(base) if base else None
     fatos["emitido_em"] = agora.isoformat(timespec="seconds")
